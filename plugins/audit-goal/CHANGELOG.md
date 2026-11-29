@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.4.10](https://github.com/TheOrdinaryWow/wows-omp-plugins/compare/audit-goal@0.4.9...audit-goal@0.4.10) (2026-11-29)
+
+
+### Bug Fixes
+
+* **audit-goal:** restore the audit protocol and ledger after the context is cleared ([5f2fa1a](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/5f2fa1a1c25bf7dbdacd8999a667419e0e93fd00))
+* raise supported OMP floor to 19.3.0 ([0e64e0e](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/0e64e0e4cd2bcb1ba1ba253840468a62d222210b))
+
 ## [0.4.9](https://github.com/TheOrdinaryWow/wows-omp-plugins/compare/audit-goal@0.4.8...audit-goal@0.4.9) (2026-11-25)
 
 

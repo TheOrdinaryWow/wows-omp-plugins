@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.2.5](https://github.com/TheOrdinaryWow/wows-omp-plugins/compare/switch-until@0.2.4...switch-until@0.2.5) (2026-11-29)
+
+
+### Bug Fixes
+
+* raise supported OMP floor to 19.3.0 ([0e64e0e](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/0e64e0e4cd2bcb1ba1ba253840468a62d222210b))
+* **switch-until:** match routed model receipts by their full selector when reconciling a run ([4d8931c](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/4d8931c3133948b194764e003e273ac69093d94a))
+
 ## [0.2.4](https://github.com/TheOrdinaryWow/wows-omp-plugins/compare/switch-until@0.2.3...switch-until@0.2.4) (2026-11-25)
 
 

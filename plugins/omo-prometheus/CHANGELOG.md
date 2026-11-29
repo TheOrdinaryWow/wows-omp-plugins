@@ -24,6 +24,16 @@
 - Require final native task success after isolation postprocessing; reject early completion events and invalidate older receipts without final-result proof.
 - Accept a gate or verifier `outputSchema` sent as JSON text, the only form models on strict tool-schema providers such as OpenAI Responses can send; every such dispatch used to be refused.
 
+## [0.33.3](https://github.com/TheOrdinaryWow/wows-omp-plugins/compare/omo-prometheus@0.33.2...omo-prometheus@0.33.3) (2026-11-29)
+
+
+### Bug Fixes
+
+* **omo-prometheus:** apply isolated changes during execution and charge launch failures to the retry budget ([4e8ed7c](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/4e8ed7c8ec414ebb321d77b20fab3888ade53fac))
+* **omo-prometheus:** fail rows whose isolated changes were not merged, skip retries for preflight rejections and survive todo vetoes ([b7c8e25](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/b7c8e2522b37861de6c0cdfccc73b18fc8bc478f))
+* **omo-prometheus:** keep isolation pinned across dispatches and treat model policy rejections as dispatch errors ([8607bfa](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/8607bfa4c3ce111ddb7734b835947673835911bd))
+* raise supported OMP floor to 19.3.0 ([0e64e0e](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/0e64e0e4cd2bcb1ba1ba253840468a62d222210b))
+
 ## [0.33.2](https://github.com/TheOrdinaryWow/wows-omp-plugins/compare/omo-prometheus@0.33.1...omo-prometheus@0.33.2) (2026-11-25)
 
 

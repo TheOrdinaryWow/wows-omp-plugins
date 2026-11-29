@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.3.5](https://github.com/TheOrdinaryWow/wows-omp-plugins/compare/find-console@0.3.4...find-console@0.3.5) (2026-11-29)
+
+
+### Bug Fixes
+
+* **find-console:** reserve rows for a wrapped no-hits notice before sizing literal matches ([216842e](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/216842e005df3b12d0ec51577c73ac7a1029cdfd))
+* **find-console:** warn that a zero-hit search is not exhaustive when files went unverified ([4345446](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/4345446e0a48953f398cac5749c947b5f39e7582))
+* raise supported OMP floor to 19.3.0 ([0e64e0e](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/0e64e0e4cd2bcb1ba1ba253840468a62d222210b))
+
 ## [0.3.4](https://github.com/TheOrdinaryWow/wows-omp-plugins/compare/find-console@0.3.3...find-console@0.3.4) (2026-11-25)
 
 

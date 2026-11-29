@@ -18,6 +18,17 @@
 * Recognize both live task-agent roster formats without treating unknown policy as an empty list.
 * Preserve workflow-owned reviewer roles, approved Prometheus execution routes, and read-only agent capabilities when judging task calls.
 
+## [0.9.7](https://github.com/TheOrdinaryWow/wows-omp-plugins/compare/judge-dispatch@0.9.6...judge-dispatch@0.9.7) (2026-11-29)
+
+
+### Bug Fixes
+
+* **judge-dispatch:** correlate spawns by call id and item index and keep tool-restricted requests on capable agents ([ecc2740](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/ecc2740ad80dc10fe1dc56bae1703eb1ebb9ba0b))
+* **judge-dispatch:** expand the exec tool alias and ignore blocked spawn targets when comparing replacements ([a9f440a](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/a9f440a3c59065177917dd64eb6179ff5b2a9f70))
+* **judge-dispatch:** key unnamed retries by reported child ids and keep explicit-only tools on routed agents ([65647a1](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/65647a178fc76ce256719de865ca50cd8be6c9f4))
+* **judge-dispatch:** require default-available tools and a reachable spawn grant from routed replacements ([c40e851](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/c40e8519ec4626198b2f7ffe2e0f4e43c1e40ced))
+* raise supported OMP floor to 19.3.0 ([0e64e0e](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/0e64e0e4cd2bcb1ba1ba253840468a62d222210b))
+
 ## [0.9.6](https://github.com/TheOrdinaryWow/wows-omp-plugins/compare/judge-dispatch@0.9.5...judge-dispatch@0.9.6) (2026-11-25)
 
 

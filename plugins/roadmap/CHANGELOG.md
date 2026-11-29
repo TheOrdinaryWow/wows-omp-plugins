@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.11.5](https://github.com/TheOrdinaryWow/wows-omp-plugins/compare/roadmap@0.11.4...roadmap@0.11.5) (2026-11-29)
+
+
+### Bug Fixes
+
+* **adr,roadmap:** follow a leading cd on its own line, skip non-directory targets and keep private-registry mounts ([d75603f](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/d75603f4aeb4d9c83efc53830666488ec35a96d1))
+* **adr,roadmap:** guard bash mutations after a leading cd and ignore the removed cwd argument ([64395f3](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/64395f3a23befc6f87a83ce1a0471f98b9a2701d))
+* **adr,roadmap:** honor a commented leading cd and keep top-level tools out of the mount fallback ([65550f6](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/65550f6f7ea4f9d8cc868e9e2ee57424cf9e71fb))
+* **adr,roadmap:** inspect the remainder the host runs after a hoisted semicolon cd ([588415c](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/588415cdb4c890c1c95d2b54ddab0c187af502c7))
+* **adr,roadmap:** let the host parse a leading cd first and skip mount exemptions without tool commands ([7749cfb](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/7749cfb6cbb28224d406c7593b708267b7594a1e))
+* raise supported OMP floor to 19.3.0 ([0e64e0e](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/0e64e0e4cd2bcb1ba1ba253840468a62d222210b))
+
 ## [0.11.4](https://github.com/TheOrdinaryWow/wows-omp-plugins/compare/roadmap@0.11.3...roadmap@0.11.4) (2026-11-25)
 
 
