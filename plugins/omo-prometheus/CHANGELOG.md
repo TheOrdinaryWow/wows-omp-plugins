@@ -24,6 +24,15 @@
 - Require final native task success after isolation postprocessing; reject early completion events and invalidate older receipts without final-result proof.
 - Accept a gate or verifier `outputSchema` sent as JSON text, the only form models on strict tool-schema providers such as OpenAI Responses can send; every such dispatch used to be refused.
 
+## [0.33.4](https://github.com/TheOrdinaryWow/wows-omp-plugins/compare/omo-prometheus@0.33.3...omo-prometheus@0.33.4) (2026-11-30)
+
+
+### Bug Fixes
+
+* **omo-prometheus:** accept approved-plan handoffs that inline the plan unformatted ([ef4ca06](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/ef4ca060e5e5d5becc34084c0434d2d57a676113))
+* **omo-prometheus:** compare the approved-plan handoff with the plan block the host renders ([bbb20a0](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/bbb20a04d005dec8b6cee03a380299da49796c1c))
+* **omo-prometheus:** let Atlas workers delegate only when task is in their tools ([61a611f](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/61a611f2455a9d81d7798045698c873e7587c5da))
+
 ## [0.33.3](https://github.com/TheOrdinaryWow/wows-omp-plugins/compare/omo-prometheus@0.33.2...omo-prometheus@0.33.3) (2026-11-29)
 
 

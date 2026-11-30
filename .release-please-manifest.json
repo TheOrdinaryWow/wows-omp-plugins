@@ -1,12 +1,12 @@
 {
   "plugins/adr": "0.5.6",
-  "plugins/audit-goal": "0.4.10",
+  "plugins/audit-goal": "0.4.11",
   "plugins/find-console": "0.3.5",
-  "plugins/judge-dispatch": "0.9.7",
+  "plugins/judge-dispatch": "0.9.8",
   "plugins/omp-herdr-dag": "0.7.7",
-  "plugins/omo-prometheus": "0.33.3",
+  "plugins/omo-prometheus": "0.33.4",
   "plugins/omo-ultrawork": "0.8.7",
-  "plugins/omo-toolkit": "0.8.7",
+  "plugins/omo-toolkit": "0.8.8",
   "plugins/roadmap": "0.11.5",
   "plugins/snippets": "0.2.9",
   "plugins/switch-until": "0.2.5"

@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.4.11](https://github.com/TheOrdinaryWow/wows-omp-plugins/compare/audit-goal@0.4.10...audit-goal@0.4.11) (2026-11-30)
+
+
+### Bug Fixes
+
+* **audit-goal:** count restored audit jobs against the lane limit ([31d42a8](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/31d42a89d531883bee01c89f4deb0884e21d0117))
+* **audit-goal:** count the main session's audit jobs when an advisor dispatches ([85af229](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/85af229f555cf96cb9aa856060891c9d1a58449d))
+* **audit-goal:** insert prompt template values literally ([c0ff53c](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/c0ff53c8abc0c13abf8a11019a4f3d24b076ebe4))
+
 ## [0.4.10](https://github.com/TheOrdinaryWow/wows-omp-plugins/compare/audit-goal@0.4.9...audit-goal@0.4.10) (2026-11-29)
 
 

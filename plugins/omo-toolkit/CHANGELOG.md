@@ -8,6 +8,13 @@
 - Align debugging and Git guidance with observed evidence, user-owned decisions, and previously authorized commit cadence.
 - Inject an agent selection protocol into the main agent's system prompt when the `task` roster lists omo-toolkit agents: domain-to-agent lanes, `deep-low` as the default, and handling of `ESCALATE: deep-high` and `ESCALATE: parent` results by re-dispatching with the same task `name`.
 
+## [0.8.8](https://github.com/TheOrdinaryWow/wows-omp-plugins/compare/omo-toolkit@0.8.7...omo-toolkit@0.8.8) (2026-11-30)
+
+
+### Bug Fixes
+
+* **omo-toolkit:** let worker agents delegate only when task is in their tools ([e7d91e1](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/e7d91e187e997256f4da2c7c87e9d38675a363f8))
+
 ## [0.8.7](https://github.com/TheOrdinaryWow/wows-omp-plugins/compare/omo-toolkit@0.8.6...omo-toolkit@0.8.7) (2026-11-29)
 
 

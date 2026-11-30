@@ -18,6 +18,15 @@
 * Recognize both live task-agent roster formats without treating unknown policy as an empty list.
 * Preserve workflow-owned reviewer roles, approved Prometheus execution routes, and read-only agent capabilities when judging task calls.
 
+## [0.9.8](https://github.com/TheOrdinaryWow/wows-omp-plugins/compare/judge-dispatch@0.9.7...judge-dispatch@0.9.8) (2026-11-30)
+
+
+### Bug Fixes
+
+* **judge-dispatch:** compare the delegation tools a child keeps at the recursion limit ([bc2f6d5](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/bc2f6d5676693a2065a5f6d827a43cd48d34da99))
+* **judge-dispatch:** keep depth-capped routing within the child's real tools ([b328c43](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/b328c43d30ff97e3851ee0176ebbc98f1c2ea293))
+* **judge-dispatch:** reload parent settings before routing a batch with a pinned model ([4515629](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/4515629aa16a2513ffd4ad8b2c70aa0e54344f7c))
+
 ## [0.9.7](https://github.com/TheOrdinaryWow/wows-omp-plugins/compare/judge-dispatch@0.9.6...judge-dispatch@0.9.7) (2026-11-29)
 
 
