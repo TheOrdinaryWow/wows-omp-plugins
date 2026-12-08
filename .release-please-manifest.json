@@ -7,7 +7,7 @@
   "plugins/omo-prometheus": "0.33.4",
   "plugins/omo-ultrawork": "0.8.7",
   "plugins/omo-toolkit": "0.8.8",
-  "plugins/roadmap": "0.11.5",
+  "plugins/roadmap": "0.12.0",
   "plugins/snippets": "0.2.9",
   "plugins/switch-until": "0.2.5"
 }

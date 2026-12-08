@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.0](https://github.com/TheOrdinaryWow/wows-omp-plugins/compare/roadmap@0.11.5...roadmap@0.12.0) (2026-12-08)
+
+
+### Features
+
+* **roadmap:** let the agent decide overlap answers instead of asking the user ([749cae2](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/749cae29e604e00ddf9ad48d6dd0b1e03e240470))
+
 ## [0.11.5](https://github.com/TheOrdinaryWow/wows-omp-plugins/compare/roadmap@0.11.4...roadmap@0.11.5) (2026-11-29)
 
 
