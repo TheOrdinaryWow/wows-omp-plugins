@@ -8,7 +8,7 @@
 
 路线图需要本地 Git 仓库（任何 `git init` 得到的工作树都可以，不需要远程仓库）。在 Git 仓库之外，所有命令和工具都会拒绝。
 
-重叠问题的回答按阶段和会话保存并复用。如果阶段已经绑定到当前会话，会直接以路线图内工作返回其交接内容，不弹对话框，也不记自由工作，即使在 headless 模式下也是如此。子代理永远不会被询问。
+重叠问题的回答由代理给出（`roadmap`、`free` 或 `unrelated`），附一句理由，不会弹对话框问用户。回答按阶段和会话保存：重复同一回答不写任何东西，所以重复的计划外工作只记一行；不同的回答会替换原来的。`/roadmap overlap` 以同样方式记录用户的回答。如果阶段已经绑定到当前会话，无论回答什么，都会直接以路线图内工作返回其交接内容，不记自由工作，即使在 headless 模式下也是如此。子代理不记录回答。
 
 ## 工具
 
@@ -20,7 +20,7 @@
 | `roadmap_stage` | `add`、`edit`、`amend`、`revise_amendment`、`delete_amendment`、`revise_free_work`、`delete_free_work`、`start`、`close`、`drop`、`move`、`renumber`。`add` 接受可选的 `round` 和 `target`；`move` 必须提供 `id` 和目标 `round`，不需要命令授权。`edit`、`amend` 和 `revise_amendment` 也接受 `target`。`start` 和 `close` 会向 omo-prometheus 查询该阶段的 Atlas 计划。 |
 | `roadmap_todo` | `add`、`update`、`resolve`、`move`。 |
 | `roadmap_check` | 可选 `fix: true`。只检查文档，不检查代码与文档是否一致。它会列出全部警告；写操作的回执只列出这次写入新产生的警告。 |
-| `roadmap_overlap` | `stage` 和 `intent`。 |
+| `roadmap_overlap` | `stage`、`intent`、`answer`（`roadmap`、`free` 或 `unrelated`）和 `reason`。 |
 | `roadmap_init` | `project`、`round`、初始的 `adrs` 和 `stages`；需要 `/init-project` 授权和已确认的预览。初始 ADR 通过 adr 插件创建（见[通过 adr 插件管理的 ADR](#通过-adr-插件管理的-adr)）。 |
 | `roadmap_round_plan` | `round` 章程、用于修订活动或计划轮次的可选 `id`、可选的 `target`；需要 `/roadmap plan-round [id]` 授权和已确认的预览。直接替换标题、目标、约束、非目标和原则，不追加修订日志或重命名目录；已关闭、已放弃的轮次拒绝修订。只修订活动轮次章程保留格式 1；创建计划轮次或添加目标日期时，在预览中升级为格式 2。 |
 | `roadmap_round_open` | `import_todos` ID，以及可选的 `round` 章程或 `activate` 轮次 ID；需要 `/roadmap new-round` 授权和已确认的预览。存在计划轮次时，激活编号最小的那个。 |
@@ -55,7 +55,7 @@
 
 ### 规划检查
 
-`roadmap_stage start`，以及 `roadmap_overlap` 回答为 `roadmap`（对话框或 `/roadmap overlap`）时，会在写入或绑定任何东西之前运行规划检查。它只在主会话中生效，只针对活动轮次中依赖都已关闭的已规划阶段，且本会话尚未绑定该阶段、omo-prometheus 也没有报告它有 Atlas 计划。`planningGate: false` 关闭检查。
+`roadmap_stage start`，以及 `roadmap_overlap` 回答为 `roadmap`（来自代理或 `/roadmap overlap`）时，会在写入或绑定任何东西之前运行规划检查。它只在主会话中生效，只针对活动轮次中依赖都已关闭的已规划阶段，且本会话尚未绑定该阶段、omo-prometheus 也没有报告它有 Atlas 计划。`planningGate: false` 关闭检查。
 
 - **模式。** 分支上最近一条 `mode_change` 记录为 `plan` 时是 `planning`（原生 Plan Mode，Prometheus 规划也用它），否则是 `direct`。
 - **判断。** 通过 OMP 的 `judge` 角色（`resolveJudge`，purpose 为 `roadmap-planning-gate`）问一个原生选择题，`plan` 或 `direct`，输入为阶段的 ID、标题、目标、范围、完成标准、设计约束和风险。只调用排在首位的原生候选，从不退回聊天模型。设 `p` 为 `plan` 的概率，只有 `|2p − 1|` 不低于 `planningGateConfidence` 时答案才算数；`p ≥ 0.5` 表示规模大。答案按阶段文本在进程生命周期内缓存，单次调用 30 秒超时。
@@ -155,10 +155,10 @@ Bash 钩子检查 Shell 重定向，已挂载命令的参数由对应工具检�
 | 宿主 | 行为 |
 | --- | --- |
 | RPC（`--mode rpc`、`rpc-ui`）和 ACP | 无论 `uiMenu` 怎么设，都使用内联选择菜单和对话框，以 `select`、`input` 和 `editor` 请求发送。ACP 客户端可能只把通知写进日志。 |
-| 无 UI（`--no-ui`、print、JSON、SDK） | 没有对话框。不带参数的 `/roadmap` 输出状态和用法。预览只返回令牌，不写入任何内容；用 `/roadmap confirm <token>` 确认。重叠问题用 `/roadmap overlap` 回答，规划检查用 `/roadmap proceed` 回答，关闭轮次用 `/roadmap close-round` 的参数回答，包括目标结果。 |
+| 无 UI（`--no-ui`、print、JSON、SDK） | 没有对话框。不带参数的 `/roadmap` 输出状态和用法。预览只返回令牌，不写入任何内容；用 `/roadmap confirm <token>` 确认。重叠问题由代理自己回答，`/roadmap overlap` 用于纠正；规划检查用 `/roadmap proceed` 回答，关闭轮次用 `/roadmap close-round` 的参数回答，包括目标结果。 |
 | Tern | 控制台和写入预览以原生面板打开。点击标签切换分区，点击一行选中，双击执行与 Enter 相同的操作。面板下方的按钮执行与按键相同的操作（Shift+O 对应 Order 按钮），按键仍然可用。roadmap 工具调用显示为原生卡片，与终端中的卡片相同：状态以表格显示，检查诊断按严重度分组，阶段只显示要点（轮次、日程、完成标准、未关闭的 TODO 和引用的 ADR，给出数量和编号），不再展示整份规划交接。展开卡片后，模型收到的原文放在默认折叠、已格式化的 “Model text” 区块里。命令消息只显示结果摘要，完整文本仍通过隐藏消息发给模型。roadmap 消息带有可读的标题，比如 “Roadmap check”。 |
 
-暂存预览的令牌只覆盖所显示的文件，在会话重建（启动、切换、分支、树导航）或被同类新预览替换之前有效；其他任何回复都视为拒绝。暂存的预览只保存在内存里，进程退出后就会丢失。`roadmap_overlap` 会报告没有回答，并提示使用 `/roadmap overlap`。不带参数的 `/roadmap close-round` 会列出仍需处理的未关闭 TODO，在格式 2 中还要求提供 `outcome=<assessment>:<summary>`。自动升级格式 2 在无 UI 时也会运行；`roadmap_upgrade` 需要对话框，否则会提示 `/roadmap upgrade`。通知和错误会显示为会话消息。
+暂存预览的令牌只覆盖所显示的文件，在会话重建（启动、切换、分支、树导航）或被同类新预览替换之前有效；其他任何回复都视为拒绝。暂存的预览只保存在内存里，进程退出后就会丢失。不带参数的 `/roadmap close-round` 会列出仍需处理的未关闭 TODO，在格式 2 中还要求提供 `outcome=<assessment>:<summary>`。自动升级格式 2 在无 UI 时也会运行；`roadmap_upgrade` 需要对话框，否则会提示 `/roadmap upgrade`。通知和错误会显示为会话消息。
 
 ### 控制台细节
 

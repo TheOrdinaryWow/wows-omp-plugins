@@ -67,7 +67,7 @@ const ACTIONS: readonly Completion[] = [
   { value: "retarget ", label: "retarget <round-or-stage> <YYYY-MM-DD|none>", description: "Set or clear a round or stage target date" },
   { value: "close-round", description: "Close the active round with its goal outcome and dispose its open TODOs" },
   { value: "stage ", label: "stage <id>", description: "Show a stage's document and planning handoff" },
-  { value: "overlap ", label: "overlap <stage> roadmap|free|unrelated", description: "Answer the overlap question for a stage" },
+  { value: "overlap ", label: "overlap <stage> roadmap|free|unrelated", description: "Set or correct the overlap answer for a stage" },
   {
     value: "proceed ",
     label: "proceed <stage>",
@@ -354,7 +354,7 @@ export function registerCommands(
         stage: stageId,
         intent: intent.join(" "),
         plans: planLookup(pi.events, ctx, repo.repoRoot),
-        ask: async () => answer,
+        answer,
         gate: (current, latest, plans) => gate.check({ ses, ctx, repoRoot: repo.repoRoot, model: latest, stage: current, ui, plans }),
       });
       show("wows-omp-roadmap.overlap", receipt);

@@ -258,7 +258,7 @@ export function renderInjection(model: Model, binding?: StageBinding, on = today
   }
   lines.push(
     "Managed files change only through roadmap_* tools; do not write docs/roadmap/ directly. ADRs change through adr_manage.",
-    "If the user's request overlaps an unclosed stage and this session is not working on it, call roadmap_overlap before starting.",
+    "If the user's request overlaps an unclosed stage and this session is not working on it, call roadmap_overlap before starting, with an answer you decide yourself: roadmap when the work advances the stage's done criteria or scope in, free when it touches the stage's area without advancing its criteria, unrelated when the scopes do not genuinely overlap; choose free when torn between roadmap and free.",
     "Close stages with passing evidence for every done criterion and TODO dispositions, after the main agent accepts or rejects the stage's proposed ADRs with adr_manage. Check cannot detect code/document drift.",
     "[/Roadmap status]",
   );

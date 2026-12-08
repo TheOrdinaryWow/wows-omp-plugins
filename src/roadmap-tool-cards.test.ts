@@ -167,6 +167,18 @@ describe("roadmap tool cards", () => {
     expect(shown(card)).toContain("Call roadmap_status for stage ids.");
   });
 
+  test("an overlap card shows the agent's answer and its reason", () => {
+    const args = { stage: "S01", intent: "Fix checkout copy", answer: "free", reason: "Copy edits do not advance DC1." };
+    expect(head(call("roadmap_overlap", args))).toBe("Roadmap overlap S01 free · Fix checkout copy");
+    const card = result(
+      "roadmap_overlap",
+      toolResult({ ok: true, summary: "Recorded free work for S01. Free-work index: 0.", answer: "free", changedFiles: [], warnings: [] }),
+      args,
+    );
+    expect(head(card)).toBe("Roadmap overlap S01 free · Fix checkout copy [free]");
+    expect(shown(card)).toContain("Copy edits do not advance DC1.");
+  });
+
   test("results without a receipt keep model text folded and formatted", () => {
     const card = result("roadmap_status", { content: [{ type: "text", text: "Roadmap is not initialized." }], isError: true }, {});
     expect(tone(card)).toBe("error");

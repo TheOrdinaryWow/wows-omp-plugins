@@ -70,7 +70,7 @@ omp plugin install roadmap@wows-omp-plugins
 
 ### 不在路线图上的工作
 
-不是所有事情都需要一个阶段。代理发现某个请求和一个未完成的阶段有重叠时，会在每个阶段、每个会话里问你一次：是把它当作路线图的一部分来做，记为这个阶段的计划外工作（free work），还是当作无关的事情。计划外工作只是阶段上的一行记录，不代表它满足了任何完成标准。
+不是所有事情都需要一个阶段。代理发现某个请求和一个未完成的阶段有重叠时，会自己判断：这是路线图的一部分（开始或加入该阶段），是这个阶段的计划外工作（free work），还是无关的事情。工具卡片会显示它的判断和一句理由。拿不准是路线图工作还是计划外工作时，它选计划外工作，这样不会启动阶段。判断错了，可以直接告诉代理，或者运行 `/roadmap overlap <stage> roadmap|free|unrelated [intent]` 纠正；记为计划外工作时要写上 intent，例如 `/roadmap overlap S01 free "Fix checkout copy"`。计划外工作只是阶段上的一行记录，不代表它满足了任何完成标准。
 
 ### 关闭一轮，开始下一轮
 
@@ -112,7 +112,7 @@ omp plugin install roadmap@wows-omp-plugins
 | `/roadmap drop-round <id> <reason>` | 放弃一个已规划的轮次及其阶段。 |
 | `/roadmap retarget <round-or-stage> <YYYY-MM-DD\|none>` | 设置或清除目标日期。 |
 | `/roadmap close-round [outcome=<assessment>:<summary>] [<todo>=<disposition>[:<reference>] …]` | 关闭当前轮次。参数可以提前回答它要问的问题，例如 `outcome=partial:"checkout shipped, refunds moved" T001=resolved:abc1234 T002=wontfix:"out of scope" T003=carried`。 |
-| `/roadmap overlap <stage> roadmap\|free\|unrelated [intent]` | 用命令回答“这是否属于路线图”的问题。 |
+| `/roadmap overlap <stage> roadmap\|free\|unrelated [intent]` | 设置或纠正某个阶段的重叠判断，比如代理判断错了的时候。 |
 | `/roadmap proceed <stage>` | 用命令回答规划检查，按你当前的工作方式开始这个阶段。 |
 | `/roadmap confirm <token>` | 没有对话框可用时，用它确认预览。 |
 
@@ -140,7 +140,7 @@ omp plugin install roadmap@wows-omp-plugins
 
 ### 代理做了什么
 
-代理通过 `roadmap_*` 工具读写路线图：查看状态、添加和修改阶段、开始和关闭阶段、管理 TODO、检查文档，以及就重叠的工作询问你。初始化路线图和改动轮次，只有在你运行对应命令并确认预览后才会发生。子代理也能使用这些工具，但从不向你提问。决策则通过 adr 插件的工具管理。
+代理通过 `roadmap_*` 工具读写路线图：查看状态、添加和修改阶段、开始和关闭阶段、管理 TODO、检查文档，以及判断重叠的工作是否属于某个阶段。初始化路线图和改动轮次，只有在你运行对应命令并确认预览后才会发生。子代理也能使用这些工具，但从不向你提问。决策则通过 adr 插件的工具管理。
 
 ## 设置
 
@@ -177,7 +177,7 @@ omp plugin config list wows-omp-plugin-roadmap
 
 - 初始化需要一个全新的 `docs/roadmap/`。已有的路线图，或者有文件但不由 adr 插件管理的 `docs/adr/`，都无法接管。
 - 已规划的轮次不能跳过或重新编号，放弃的轮次 ID 也不会再用。
-- 只有代理注意到重叠时，才会询问你重叠的工作怎么处理。
+- 只有代理注意到重叠时才会做判断，而且判断可能出错；可以用 `/roadmap overlap` 纠正。
 - 规划检查只依据阶段文档判断规模，因此可能判错。它需要 OMP `judge` 角色中给出校准置信度的判断模型；如果 `judge` 角色指向的是普通聊天模型，则不会使用。
 - 防止直接修改的保护只能尽力而为，对 shell 命令尤其如此，它不是沙箱。
 - 加入一个活跃阶段时会提醒有其他会话，但不会占用这个阶段。

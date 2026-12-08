@@ -69,7 +69,7 @@ const CALL_TARGETS: Record<RoadmapToolName, (args: Args) => { target: string; me
   },
   roadmap_todo: (args) => ({ target: words("todo", word(args.action), word(args.id)), meta: [word(args.title)] }),
   roadmap_check: (args) => ({ target: args.fix === true ? "check fix" : "check" }),
-  roadmap_overlap: (args) => ({ target: words("overlap", word(args.stage)), meta: [word(args.intent)] }),
+  roadmap_overlap: (args) => ({ target: words("overlap", word(args.stage), word(args.answer)), meta: [word(args.intent)] }),
   roadmap_init: (args) => ({
     target: words("init", word(fields(args.project).name)),
     meta: [count(args.stages, "stage"), count(args.adrs, "ADR")],
@@ -458,7 +458,12 @@ function resultNode(name: RoadmapToolName, result: ToolResult, args: unknown, ex
           h("text", { key: "summary", text: result.isError ? "Roadmap operation failed." : "Roadmap result available.", wrap: "word" }),
         ],
       };
-  const body = [...card.body, expanded && output ? modelTextSection(output) : undefined];
+  const reason = name === "roadmap_overlap" ? word(fields(args).reason) : undefined;
+  const body = [
+    reason ? h("text", { key: "reason", spans: [span("Reason: ", "muted"), span(reason)], wrap: "word" }) : undefined,
+    ...card.body,
+    expanded && output ? modelTextSection(output) : undefined,
+  ];
   return h(
     "col",
     { gap: "sm", ...(card.tone ? { tone: card.tone } : {}) },

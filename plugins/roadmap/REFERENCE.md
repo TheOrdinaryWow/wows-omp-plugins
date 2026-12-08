@@ -8,7 +8,7 @@ While a round is active, the plugin reads the checked-out documents on each turn
 
 Roadmap needs a local Git repository (any `git init` work tree; no remote is needed). Outside one, every command and tool refuses.
 
-The overlap answer is stored per stage and session and reused. A stage already bound to the session returns in-system with its handoff, without a dialog or free-work entry, even headless. Subagents are never prompted.
+The agent supplies the overlap answer (`roadmap`, `free` or `unrelated`) with a one-line reason; no dialog asks the user. The answer is stored per stage and session: repeating it writes nothing, so repeated free work logs one line, and a different answer replaces it. `/roadmap overlap` records the user's answer the same way. A stage already bound to the session returns in-system with its handoff whatever the answer, without a free-work entry, even headless. Subagents record no answer.
 
 ## Tools
 
@@ -20,7 +20,7 @@ Mutating tools use write approval; `roadmap_status` uses read approval.
 | `roadmap_stage` | `add`, `edit`, `amend`, `revise_amendment`, `delete_amendment`, `revise_free_work`, `delete_free_work`, `start`, `close`, `drop`, `move`, `renumber`. `add` accepts optional `round` and `target`; `move` requires `id` and destination `round`, without command arming. `edit`, `amend` and `revise_amendment` also accept `target`. `start` and `close` ask omo-prometheus for the stage's Atlas plans. |
 | `roadmap_todo` | `add`, `update`, `resolve`, `move`. |
 | `roadmap_check` | Optional `fix: true`. Checks documents, not code/document drift. It lists every warning; a write's receipt lists only the warnings that write introduced. |
-| `roadmap_overlap` | `stage` and `intent`. |
+| `roadmap_overlap` | `stage`, `intent`, `answer` (`roadmap`, `free` or `unrelated`) and `reason`. |
 | `roadmap_init` | `project`, `round`, initial `adrs` and `stages`; needs `/init-project` authorization and a confirmed preview. Initial ADRs are created through the adr plugin (see [ADRs through the adr plugin](#adrs-through-the-adr-plugin)). |
 | `roadmap_round_plan` | `round` charter, optional `id` to revise an active or planned round, optional `target`; needs `/roadmap plan-round [id]` authorization and a confirmed preview. Replaces title, goal, constraints, non-goals and principles without a revision log or directory rename. Closed/dropped rounds refuse. Active charter-only revisions preserve format 1; creating a planned round or adding a target date upgrades to format 2 in the preview. |
 | `roadmap_round_open` | `import_todos` IDs and an optional `round` charter or `activate` round ID; needs `/roadmap new-round` authorization and a confirmed preview. When planned rounds exist, the lowest-numbered one is activated. |
@@ -55,7 +55,7 @@ The handoff contains the round charter (goal, constraints, non-goals in full), t
 
 ### Planning check
 
-`roadmap_stage start`, and a `roadmap_overlap` answer of `roadmap` (dialog or `/roadmap overlap`), run the planning check before anything is written or bound. It applies only in the main session, to a planned stage of the active round whose dependencies are closed, when this session is not already bound to the stage and omo-prometheus reports no Atlas plan for it. `planningGate: false` turns it off.
+`roadmap_stage start`, and a `roadmap_overlap` answer of `roadmap` (from the agent or `/roadmap overlap`), run the planning check before anything is written or bound. It applies only in the main session, to a planned stage of the active round whose dependencies are closed, when this session is not already bound to the stage and omo-prometheus reports no Atlas plan for it. `planningGate: false` turns it off.
 
 - **Mode.** `planning` when the branch's latest `mode_change` entry is `plan` (native Plan Mode, which Prometheus planning also uses), otherwise `direct`.
 - **Judge.** One native choice question, `plan` or `direct`, over the stage's ID, title, objective, scope, done criteria, design constraints and risks, through OMP's `judge` role (`resolveJudge`, purpose `roadmap-planning-gate`). Only a native first candidate is called, never a chat-model fallback. With `p` the probability of `plan`, the answer counts only when `|2p − 1|` is at least `planningGateConfidence`; `p ≥ 0.5` means large. Answers are cached per stage text for the life of the process. A call times out after 30 seconds.
@@ -155,10 +155,10 @@ Commit the documents according to your project's rules. The checked-out Markdown
 | Host | Behavior |
 | --- | --- |
 | RPC (`--mode rpc`, `rpc-ui`) and ACP | The inline select menus and dialogs whatever `uiMenu` says, sent as `select`, `input` and `editor` requests. ACP clients may show notices only in their log. |
-| No UI (`--no-ui`, print, JSON, SDK) | No dialogs. Bare `/roadmap` prints status and usage. Previews return a token without writing anything; confirm with `/roadmap confirm <token>`. Answer overlaps with `/roadmap overlap`, the planning check with `/roadmap proceed`, and round closing with `/roadmap close-round` arguments, including the goal outcome. |
+| No UI (`--no-ui`, print, JSON, SDK) | No dialogs. Bare `/roadmap` prints status and usage. Previews return a token without writing anything; confirm with `/roadmap confirm <token>`. The agent answers overlaps itself and `/roadmap overlap` corrects them; answer the planning check with `/roadmap proceed`, and round closing with `/roadmap close-round` arguments, including the goal outcome. |
 | Tern | The console and write previews open as native sheets. Click a tab to switch sections, click a row to select it and double-click it to do what Enter does. The buttons below the panes run the same actions as their keys (Shift+O is the Order button), and the keys keep working. Roadmap tool calls show as native cards, the same ones the terminal draws: status as tables, check diagnostics by severity, and a stage's facts (round, schedule, criteria, open TODOs and cited ADRs, by count and ID) instead of its planning handoff. An expanded card adds the text the model received in a folded, formatted "Model text" section. Command messages show a short summary of the result; the full text still reaches the model in a hidden message. Roadmap messages are headed by a readable title such as "Roadmap check". |
 
-A held preview's token covers exactly the shown files and lasts until the session is rebuilt (start, switch, branch, tree) or a newer preview of the same kind replaces it; any other reply declines it. The held preview lives only in memory and is lost when the process exits. `roadmap_overlap` reports no answer and names `/roadmap overlap`. `/roadmap close-round` without arguments lists the open TODOs that still need a disposition, and in format 2 asks for `outcome=<assessment>:<summary>`. The automatic format-2 upgrade also works without a UI; `roadmap_upgrade` requires a dialog and otherwise names `/roadmap upgrade`. Notices and errors become displayed session messages.
+A held preview's token covers exactly the shown files and lasts until the session is rebuilt (start, switch, branch, tree) or a newer preview of the same kind replaces it; any other reply declines it. The held preview lives only in memory and is lost when the process exits. `/roadmap close-round` without arguments lists the open TODOs that still need a disposition, and in format 2 asks for `outcome=<assessment>:<summary>`. The automatic format-2 upgrade also works without a UI; `roadmap_upgrade` requires a dialog and otherwise names `/roadmap upgrade`. Notices and errors become displayed session messages.
 
 ### Console details
 

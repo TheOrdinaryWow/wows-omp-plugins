@@ -39,7 +39,6 @@ import {
   type GateAnswer,
   HeadlessUi,
   type OverlapAnswer,
-  type OverlapQuestion,
   type PlanningGateQuestion,
   type RoadmapUi,
   type RoundOutcomeChoice,
@@ -100,10 +99,8 @@ async function applyPreparation(repo: Repo, preparation: PreparationReceipt): Pr
 }
 
 class ScriptedUi implements RoadmapUi {
-  overlapCalls: OverlapQuestion[] = [];
   previewCalls: Array<Parameters<RoadmapUi["previewConfirm"]>[0]> = [];
   notifications: Array<{ message: string; level: string }> = [];
-  answer: OverlapAnswer | undefined = "free";
   confirmed: boolean | undefined = true;
   menu: StatusMenuChoice | undefined;
   preview?: RoadmapUi["previewConfirm"];
@@ -125,11 +122,6 @@ class ScriptedUi implements RoadmapUi {
   /** Planning-gate answers, one per dialog; an exhausted script cancels like Esc. */
   gateAnswers: Array<GateAnswer | undefined> = [];
   gateCalls: PlanningGateQuestion[] = [];
-
-  async overlap(q: OverlapQuestion) {
-    this.overlapCalls.push(q);
-    return this.answer;
-  }
 
   async planningGate(q: PlanningGateQuestion) {
     this.gateCalls.push(q);
@@ -366,32 +358,14 @@ async function until(condition: () => boolean | Promise<boolean>, what: string):
   throw new Error(`Timed out waiting until ${what}`);
 }
 
-function holdOverlap(h: Harness, stageId = "S01") {
-  const shown = Promise.withResolvers<void>();
-  const answer = Promise.withResolvers<OverlapAnswer | undefined>();
-  h.ui.overlap = async (question) => {
-    h.ui.overlapCalls.push(question);
-    if (question.stage.id !== stageId) return h.ui.answer;
-    shown.resolve();
-    return answer.promise;
-  };
-  return { shown: shown.promise, resolve: answer.resolve, reject: answer.reject };
+function overlapInput(intent: string, answer: OverlapAnswer, stageId = "S01") {
+  return { stage: stageId, intent, answer, reason: `The request is ${answer} work for ${stageId}.` };
 }
 
-function callJoiningOverlap(h: Harness, repo: Repo, input: { stage: string; intent: string }) {
-  const joined = Promise.withResolvers<boolean>();
-  const prefix = `${JSON.stringify([h.session.sessionManager.getSessionId(), repo.repoRoot, input.stage]).slice(0, -1)},`;
-  const original = Map.prototype.get;
-  // SDK preflight can outlive an unrelated status read; wait until this call looks up the actual pending flight.
-  Map.prototype.get = function (key) {
-    const value = original.call(this, key);
-    if (typeof key === "string" && key.startsWith(prefix)) joined.resolve(value instanceof Promise);
-    return value;
-  };
-  const pending = call(h, "roadmap_overlap", input).finally(() => {
-    Map.prototype.get = original;
-  });
-  return { pending, joined: joined.promise };
+async function overlapSummary(h: Harness, intent: string, answer: OverlapAnswer): Promise<string> {
+  const receipt = await call(h, "roadmap_overlap", overlapInput(intent, answer));
+  assert(receipt.ok, JSON.stringify(receipt));
+  return receipt.summary;
 }
 
 function observeLockWaits() {
@@ -527,21 +501,14 @@ const CASES: Record<string, string> = {
   "adr-suspended": "live ADR suspension refuses cached ADR calls and new roadmap bindings, then resume restores roadmap tools",
   "adr-close": "stage close refuses while linked ADRs are proposed and succeeds after adr_manage accepts them, recording their statuses",
   stale: "init releases the preview lock and rejects files appearing before confirmation",
-  overlap: "free overlap asks once and persists without duplicating its log",
-  "overlap-flight-concurrent": "concurrent overlap calls share one dialog and one free-work entry",
-  "overlap-flight-start": "a stage started during an overlap dialog discards a late free-work answer",
-  "overlap-flight-join": "a stage joined during an overlap dialog discards a late free-work answer",
-  "overlap-flight-closed": "a stage closed during an overlap dialog discards its late answer without writing",
-  "overlap-flight-dropped": "a stage dropped during an overlap dialog discards its late answer without writing",
-  "overlap-flight-rebuild": "session rebuilds invalidate pending overlap answers without writing into the new branch",
-  "overlap-flight-cancel": "cancelled shared overlap dialogs can be retried without duplicating free work",
-  "overlap-flight-error": "failed shared overlap dialogs can be retried without duplicating free work",
-  "overlap-flight-isolated": "pending overlap dialogs are isolated by stage and session",
-  "overlap-lock-rebuild": "answered overlap mutations queued behind a lock cannot write after branch or tree rebuilds",
+  overlap: "free overlap persists without duplicating its log, and a later answer replaces it",
+  "overlap-concurrent": "concurrent free overlap answers record one free-work entry",
+  "overlap-lock-rebuild": "overlap mutations queued behind a lock cannot write after branch or tree rebuilds",
   "overlap-lock-start": "a queued native start binds before a late free-work answer can write",
   "overlap-lock-terminal": "a queued terminal transition invalidates a late overlap mutation under the lock",
   binding: "roadmap overlap starts, binds and returns its handoff",
-  "plan-mode-binding": "in plan mode overlap and start bind a planned stage without writing; outside it the bound stage starts",
+  "plan-mode-binding":
+    "in plan mode overlap and start bind a planned stage without writing; outside it the bound stage starts only on a roadmap answer",
   "planning-gate-direct":
     "starting a large stage without a plan asks first: switching or cancelling writes and binds nothing, and proceeding starts it after one judgment",
   "planning-gate-planning":
@@ -550,8 +517,8 @@ const CASES: Record<string, string> = {
     "a stage whose size fits the way of working, an undecided judge or a missing native judge never asks; the missing judge is reported once",
   "planning-gate-headless": "without a dialog a mismatched start is refused with /roadmap proceed, whose answer survives a session rebuild",
   headless: "without a UI, previews wait for /roadmap confirm, overlaps and round close take command arguments, and notices are messages",
-  "bound-start": "started stages bypass the overlap dialog and free-work log",
-  "bound-join": "joined stages bypass the overlap dialog and free-work log",
+  "bound-start": "started stages stay in-system whatever overlap answer the agent gives, without a free-work log",
+  "bound-join": "joined stages stay in-system whatever overlap answer the agent gives, without a free-work log",
   "bound-start-headless": "started stages remain in-system without a UI",
   "bound-join-headless": "joined stages remain in-system without a UI",
   external: "an externally closed stage drops its binding with a one-turn notice",
@@ -1565,7 +1532,7 @@ async function acceptance(name: string, root: string): Promise<void> {
       assert(current);
       const original = await readFile(current.path, "utf8");
       const signal = cancelAfterCommit(current.path, original);
-      const receipt = await call(h, "roadmap_overlap", { stage: current.id, intent: "Inspect cancelled free work" }, signal);
+      const receipt = await call(h, "roadmap_overlap", overlapInput("Inspect cancelled free work", "free", current.id), signal);
       assert(signal.aborted);
       assert(!receipt.ok, JSON.stringify(receipt));
       assert.match(receipt.reason, /cancelled/i);
@@ -1588,10 +1555,10 @@ async function acceptance(name: string, root: string): Promise<void> {
         [],
       );
       await writeFile(current.path, original);
-      const retry = await call(h, "roadmap_overlap", { stage: current.id, intent: "Inspect uncancelled free work" });
+      const retry = await call(h, "roadmap_overlap", overlapInput("Inspect uncancelled free work", "free", current.id));
       assert(retry.ok, JSON.stringify(retry));
       assert.equal(retry.answer, "free");
-      assert.equal(h.ui.overlapCalls.length, 2, "a cancelled commit must not cache the dialog answer");
+      assert.match(retry.summary, /Recorded free work/, "a cancelled commit must not store its answer");
       assert.equal((await loadAll(repo)).stages[0]?.free_work_log.split("\n").length, 1);
     } else if (name === "init-lock-cancel" || name === "round-lock-cancel") {
       const init = name === "init-lock-cancel";
@@ -1650,7 +1617,7 @@ async function acceptance(name: string, root: string): Promise<void> {
       for (const [toolName, input] of [
         ["roadmap_stage", { action: "start", id: "S01" }],
         ["roadmap_todo", { action: "add", title: "Check retry", severity: "normal", source: "Review", target: "S01" }],
-        ["roadmap_overlap", { stage: "S01", intent: "Inspect payments" }],
+        ["roadmap_overlap", overlapInput("Inspect payments", "free")],
         ["roadmap_check", { fix: true }],
       ] as Array<[string, Record<string, unknown>]>) {
         const controller = new AbortController();
@@ -1878,19 +1845,20 @@ async function acceptance(name: string, root: string): Promise<void> {
         await command(h, "roadmap", `confirm ${token}`);
         assert.match(h.messages.at(-1) ?? "", /No pending Roadmap preview/);
 
-        const overlap = await call(h, "roadmap_overlap", { stage: "S01", intent: "Fix checkout" });
-        assert(!overlap.ok);
-        assert.match(overlap.reason, /no answer available/);
-        assert.match(overlap.hints.join("\n"), /\/roadmap overlap S01 roadmap\|free\|unrelated/);
+        const decided = await call(h, "roadmap_overlap", overlapInput("Fix checkout", "unrelated"));
+        assert(decided.ok, JSON.stringify(decided));
+        assert.equal(decided.answer, "unrelated");
+        assert.deepEqual(decided.changedFiles, []);
         await command(h, "roadmap", "overlap S01 free");
         assert.match(h.messages.at(-1) ?? "", /intent/);
         assert.equal((await loadAll(repo)).stages[0]?.free_work_log, "");
         await command(h, "roadmap", 'overlap S01 free "Fix checkout copy"');
         assert.match(h.messages.at(-1) ?? "", /Recorded free work for S01/);
         assert.match((await loadAll(repo)).stages[0]?.free_work_log ?? "", /"Fix checkout copy"/);
-        const stored = await call(h, "roadmap_overlap", { stage: "S01", intent: "Fix checkout" });
+        const stored = await call(h, "roadmap_overlap", overlapInput("Fix checkout", "free"));
         assert(stored.ok, JSON.stringify(stored));
         assert.equal(stored.answer, "free");
+        assert.match(stored.summary, /already free/);
 
         await command(h, "roadmap");
         assert.match(h.messages.at(-1) ?? "", /Shop: 1 rounds, 1 stages, 0 open TODOs/);
@@ -2125,7 +2093,7 @@ async function acceptance(name: string, root: string): Promise<void> {
         ["roadmap_stage", { action: "start", id: "S01" }],
         ["roadmap_todo", { action: "add", title: "Later", severity: "low", source: "Review", trigger: "Later" }],
         ["roadmap_check", { fix: true }],
-        ["roadmap_overlap", { stage: "S01", intent: "Inspect checkout" }],
+        ["roadmap_overlap", overlapInput("Inspect checkout", "free")],
       ] as Array<[string, Record<string, unknown>]>) {
         const receipt = await call(h, toolName, input);
         assert(!receipt.ok, `${toolName}: ${JSON.stringify(receipt)}`);
@@ -2244,163 +2212,55 @@ async function acceptance(name: string, root: string): Promise<void> {
         const receipt = await call(h, "adr_manage", { action: "set_status", id: "ADR-0001", status: "accepted" });
         assert(!receipt.ok);
         assert.match(receipt.reason, /main/);
-        assert((await call(h, "roadmap_overlap", { stage: "S01", intent: "Fix checkout" })).ok);
-        assert.equal(h.ui.overlapCalls.length, 0);
+        const sub = await call(h, "roadmap_overlap", overlapInput("Fix checkout", "roadmap"));
+        assert(sub.ok);
+        assert.equal(sub.answer, undefined);
+        assert.equal((await loadAll(repo)).stages[0]?.status, "planned");
         const write = h.session.getToolByName("write");
         assert(write);
         await assert.rejects(write.execute("sub-write", { path: "docs/roadmap/x.md", content: "bad" }), /roadmap_stage/);
       } else if (name === "overlap") {
-        const first = await call(h, "roadmap_overlap", { stage: "S01", intent: "Fix free checkout" });
+        const overlapEntries = () =>
+          h.session.sessionManager.getBranch().filter((entry) => entry.type === "custom" && entry.customType === `${ENTRY_PREFIX}overlap`);
+        const blank = await call(h, "roadmap_overlap", { ...overlapInput("No reason given", "free"), reason: "  " });
+        assert(!blank.ok);
+        assert.match(blank.reason, /one-line reason/);
+        assert.equal(overlapEntries().length, 0);
+        const first = await call(h, "roadmap_overlap", overlapInput("Fix free checkout", "free"));
         assert(first.ok);
         assert.equal(first.answer, "free");
         await h.runner.emit({ type: "session_start" });
-        const second = await call(h, "roadmap_overlap", { stage: "S01", intent: "A second intent" });
+        const second = await call(h, "roadmap_overlap", overlapInput("A second intent", "free"));
         assert(second.ok);
         assert.equal(second.answer, "free");
-        assert.equal(h.ui.overlapCalls.length, 1);
+        assert.deepEqual(second.changedFiles, []);
         const log = (await loadAll(repo)).stages[0]?.free_work_log ?? "";
         assert.match(log, /Fix free checkout/);
         assert.match(log, new RegExp(h.session.sessionManager.getSessionId()));
         assert.equal(log.split("\n").filter((line) => line.startsWith("- ")).length, 1);
-      } else if (name.startsWith("overlap-flight-")) {
-        const overlapEntries = () =>
-          h.session.sessionManager.getBranch().filter((entry) => entry.type === "custom" && entry.customType === `${ENTRY_PREFIX}overlap`);
-        const currentStage = async () => {
-          const current = (await loadAll(repo)).stages.find((candidate) => candidate.id === "S01");
-          assert(current);
-          return current;
-        };
-        if (name === "overlap-flight-rebuild") {
-          for (const type of ["session_start", "session_switch", "session_branch", "session_tree"] as const) {
-            const before = await readFile((await currentStage()).path, "utf8");
-            const held = holdOverlap(h);
-            const pending = call(h, "roadmap_overlap", { stage: "S01", intent: `Stale ${type}` });
-            await held.shown;
-            const leaf = h.session.sessionManager.appendCustomEntry("roadmap-regression", { type });
-            if (type === "session_start") await h.runner.emit({ type });
-            if (type === "session_switch") await h.runner.emit({ type, reason: "resume", previousSessionFile: undefined });
-            if (type === "session_branch") await h.runner.emit({ type, reason: "fork", previousSessionFile: undefined });
-            if (type === "session_tree") await h.runner.emit({ type, oldLeafId: leaf, newLeafId: leaf });
-            const fresh = holdOverlap(h);
-            const next = call(h, "roadmap_overlap", { stage: "S01", intent: `Current ${type}` });
-            await fresh.shown;
-            held.resolve("free");
-            const receipt = await pending;
-            assert(!receipt.ok, JSON.stringify(receipt));
-            assert.match(receipt.reason, /stale/i);
-            assert.equal(receipt.answer, undefined);
-            assert.equal((await currentStage()).free_work_log, "");
-            assert.equal(overlapEntries().length, 0);
-            assert.equal(await readFile((await currentStage()).path, "utf8"), before);
-            fresh.resolve(undefined);
-            assert(!(await next).ok);
-          }
-          h.ui.overlap = async (question) => {
-            h.ui.overlapCalls.push(question);
-            return "free";
-          };
-          assert((await call(h, "roadmap_overlap", { stage: "S01", intent: "Current branch work" })).ok);
-          assert.equal(h.ui.overlapCalls.length, 9);
-          assert.equal((await currentStage()).free_work_log.split("\n").length, 1);
-          assert.equal(overlapEntries().length, 1);
-        } else {
-          if (name === "overlap-flight-join" || name === "overlap-flight-closed")
-            assert((await stage(repo, main, { action: "start", id: "S01" })).ok);
-          const held = holdOverlap(h);
-          const pending = call(h, "roadmap_overlap", { stage: "S01", intent: "First free-work request" });
-          await held.shown;
-          if (name === "overlap-flight-concurrent" || name === "overlap-flight-cancel" || name === "overlap-flight-error") {
-            const second = callJoiningOverlap(h, repo, { stage: "S01", intent: "Second free-work request" });
-            assert((await call(h, "roadmap_status", {})).ok);
-            assert(await second.joined, "the second call must join the pending overlap dialog before it settles");
-            if (name === "overlap-flight-error") held.reject(new Error("Overlap dialog failed"));
-            else held.resolve(name === "overlap-flight-cancel" ? undefined : "free");
-            const receipts = await Promise.all([pending, second.pending]);
-            assert.equal(h.ui.overlapCalls.length, 1, "concurrent native calls must share the pending dialog");
-            if (name === "overlap-flight-concurrent") {
-              for (const receipt of receipts) {
-                assert(receipt.ok, JSON.stringify(receipt));
-                assert.equal(receipt.answer, "free");
-              }
-              assert.equal((await call(h, "roadmap_overlap", { stage: "S01", intent: "Stored answer" })).answer, "free");
-              assert.equal(h.ui.overlapCalls.length, 1);
-            } else {
-              for (const receipt of receipts) {
-                assert(!receipt.ok, JSON.stringify(receipt));
-                assert.match(receipt.reason, name === "overlap-flight-error" ? /Overlap dialog failed/ : /no answer available/);
-              }
-              assert.equal((await currentStage()).free_work_log, "");
-              assert.equal(overlapEntries().length, 0);
-              h.ui.overlap = async (question) => {
-                h.ui.overlapCalls.push(question);
-                return "free";
-              };
-              assert((await call(h, "roadmap_overlap", { stage: "S01", intent: "Retried free work" })).ok);
-              assert.equal(h.ui.overlapCalls.length, 2);
-            }
-            const log = (await currentStage()).free_work_log;
-            assert.equal(log.split("\n").length, 1);
-            assert(!log.includes("Second free-work request"));
-            assert.equal(overlapEntries().length, 1);
-          } else if (name === "overlap-flight-start" || name === "overlap-flight-join") {
-            const started = await call(h, "roadmap_stage", { action: "start", id: "S01" });
-            assert(started.ok, JSON.stringify(started));
-            if (name === "overlap-flight-join") assert(started.warnings.includes("another session may be working on this stage"));
-            const before = await readFile((await currentStage()).path, "utf8");
-            held.resolve("free");
-            const receipt = await pending;
-            assert(receipt.ok, JSON.stringify(receipt));
-            assert.equal(receipt.answer, "roadmap");
-            assert.match(receipt.summary, /already working in-system/);
-            assert.match(receipt.handoff ?? "", /DC1/);
-            assert.deepEqual(receipt.changedFiles, []);
-            assert.equal(overlapEntries().length, 0);
-            assert.equal((await currentStage()).free_work_log, "");
-            assert.equal(await readFile((await currentStage()).path, "utf8"), before);
-            assert.match(await injection(h), /Bound stage: S01/);
-          } else if (name === "overlap-flight-closed" || name === "overlap-flight-dropped") {
-            assert(
-              (
-                await stage(
-                  repo,
-                  { sessionId: "external-process", kind: "main" },
-                  name === "overlap-flight-closed" ? closeInput : { action: "drop", id: "S01", reason: "Deferred during dialog" },
-                )
-              ).ok,
-            );
-            const before = await readFile((await currentStage()).path, "utf8");
-            held.resolve("free");
-            const receipt = await pending;
-            assert(!receipt.ok, JSON.stringify(receipt));
-            assert.match(receipt.reason, /stale/i);
-            assert.equal(receipt.answer, undefined);
-            assert.equal(overlapEntries().length, 0);
-            assert.equal((await currentStage()).free_work_log, "");
-            assert.equal(await readFile((await currentStage()).path, "utf8"), before);
-          } else if (name === "overlap-flight-isolated") {
-            assert((await call(h, "roadmap_stage", { action: "add", ...draft.stages[0], title: "Second stage" })).ok);
-            const other = await createHarness(root);
-            const factory: UiFactory = (ctx) =>
-              ctx.sessionManager.getSessionId() === h.session.sessionManager.getSessionId() ? h.ui : other.ui;
-            h.setUi(factory);
-            other.setUi(factory);
-            try {
-              assert.equal((await call(h, "roadmap_overlap", { stage: "S02", intent: "Different stage" })).answer, "free");
-              assert.equal((await call(other, "roadmap_overlap", { stage: "S01", intent: "Different session" })).answer, "free");
-              assert.equal(other.ui.overlapCalls.length, 1);
-              held.resolve("free");
-              assert.equal((await pending).answer, "free");
-              assert.equal(h.ui.overlapCalls.length, 2);
-              const log = (await currentStage()).free_work_log;
-              assert.equal(log.split("\n").length, 2);
-              assert.match(log, new RegExp(h.session.sessionManager.getSessionId()));
-              assert.match(log, new RegExp(other.session.sessionManager.getSessionId()));
-            } finally {
-              other.setUi();
-              await other.session.dispose();
-            }
-          } else throw new Error(`Unknown overlap case: ${name}`);
+        assert.equal((await call(h, "roadmap_overlap", overlapInput("Not checkout after all", "unrelated"))).answer, "unrelated");
+        assert.match(await overlapSummary(h, "Still unrelated", "unrelated"), /already unrelated/);
+        assert.equal(overlapEntries().length, 2);
+        const started = await call(h, "roadmap_overlap", overlapInput("Build checkout", "roadmap"));
+        assert(started.ok, JSON.stringify(started));
+        assert.equal(started.answer, "roadmap");
+        assert.equal((await loadAll(repo)).stages[0]?.status, "active");
+        assert.match(await injection(h), /Bound stage: S01/);
+      } else if (name === "overlap-concurrent") {
+        const receipts = await Promise.all([
+          call(h, "roadmap_overlap", overlapInput("First free-work request", "free")),
+          call(h, "roadmap_overlap", overlapInput("Second free-work request", "free")),
+        ]);
+        for (const receipt of receipts) {
+          assert(receipt.ok, JSON.stringify(receipt));
+          assert.equal(receipt.answer, "free");
         }
+        assert.equal((await loadAll(repo)).stages[0]?.free_work_log.split("\n").length, 1);
+        assert.equal(
+          h.session.sessionManager.getBranch().filter((entry) => entry.type === "custom" && entry.customType === `${ENTRY_PREFIX}overlap`)
+            .length,
+          1,
+        );
       } else if (name.startsWith("overlap-lock-")) {
         const observe = observeLockWaits();
         const answers = () =>
@@ -2409,13 +2269,6 @@ async function acceptance(name: string, root: string): Promise<void> {
           for (const answer of ["free", "roadmap"] as const) {
             for (const type of ["session_branch", "session_tree"] as const) {
               const before = (await loadAll(repo)).files;
-              const held = holdOverlap(h);
-              let settled = false;
-              const queued = observe(() => call(h, "roadmap_overlap", { stage: "S01", intent: `Locked ${answer} ${type}` }));
-              const pending = queued.pending.finally(() => {
-                settled = true;
-              });
-              await held.shown;
               const locked = Promise.withResolvers<void>();
               const release = Promise.withResolvers<void>();
               const holding = withRepoLock(repo, async () => {
@@ -2423,10 +2276,14 @@ async function acceptance(name: string, root: string): Promise<void> {
                 await release.promise;
               });
               await locked.promise;
+              let settled = false;
+              const queued = observe(() => call(h, "roadmap_overlap", overlapInput(`Locked ${answer} ${type}`, answer)));
+              const pending = queued.pending.finally(() => {
+                settled = true;
+              });
               try {
-                held.resolve(answer);
                 await queued.waiting;
-                assert.equal(settled, false, "the answered overlap must still be waiting for the repository lock");
+                assert.equal(settled, false, "the overlap must still be waiting for the repository lock");
                 assert.deepEqual((await loadAll(repo)).files, before);
                 const leaf = h.session.sessionManager.appendCustomEntry("roadmap-regression", { type, answer });
                 if (type === "session_branch") await h.runner.emit({ type, reason: "fork", previousSessionFile: undefined });
@@ -2449,12 +2306,7 @@ async function acceptance(name: string, root: string): Promise<void> {
               );
             }
           }
-          assert.equal(h.ui.overlapCalls.length, 4);
         } else {
-          const held = holdOverlap(h);
-          const queued = observe(() => call(h, "roadmap_overlap", { stage: "S01", intent: "Late locked free work" }));
-          const pending = queued.pending;
-          await held.shown;
           const locked = Promise.withResolvers<void>();
           const release = Promise.withResolvers<void>();
           const holding = withRepoLock(repo, async () => {
@@ -2463,6 +2315,7 @@ async function acceptance(name: string, root: string): Promise<void> {
           });
           await locked.promise;
           let preceding: Promise<ToolReceipt>;
+          let pending: Promise<ToolReceipt>;
           try {
             const earlier = observe(() =>
               call(
@@ -2473,7 +2326,8 @@ async function acceptance(name: string, root: string): Promise<void> {
             );
             preceding = earlier.pending;
             await earlier.waiting;
-            held.resolve("free");
+            const queued = observe(() => call(h, "roadmap_overlap", overlapInput("Late locked free work", "free")));
+            pending = queued.pending;
             await queued.waiting;
           } finally {
             release.resolve();
@@ -2500,16 +2354,16 @@ async function acceptance(name: string, root: string): Promise<void> {
           assert.equal(answers().length, 0);
         }
       } else if (name === "binding" || name === "external") {
-        h.ui.answer = "roadmap";
-        const receipt = await call(h, "roadmap_overlap", { stage: "S01", intent: "Build checkout" });
+        const receipt = await call(h, "roadmap_overlap", overlapInput("Build checkout", "roadmap"));
         assert(receipt.ok);
         assert.match(receipt.handoff ?? "", /DC1/);
         assert.match(await injection(h), /Bound stage: S01/);
         await h.runner.emit({ type: "session_start" });
         assert.match(await injection(h), /Bound stage: S01/);
         if (name === "binding") {
-          assert((await call(h, "roadmap_overlap", { stage: "S01", intent: "Continue" })).ok);
-          assert.equal(h.ui.overlapCalls.length, 1);
+          const again = await call(h, "roadmap_overlap", overlapInput("Continue", "unrelated"));
+          assert(again.ok, JSON.stringify(again));
+          assert.match(again.summary, /already working in-system/);
           await command(h, "roadmap", "stage S01");
           assert.match(h.messages.at(-1) ?? "", /DC1/);
           const complete = (prefix: string) =>
@@ -2561,9 +2415,8 @@ async function acceptance(name: string, root: string): Promise<void> {
         const stagePath = (await loadAll(repo)).stages[0]?.path as string;
         const before = await readFile(stagePath, "utf8");
         h.session.sessionManager.appendModeChange("plan");
-        h.ui.answer = "roadmap";
         for (const receipt of [
-          await call(h, "roadmap_overlap", { stage: "S01", intent: "Plan checkout" }),
+          await call(h, "roadmap_overlap", overlapInput("Plan checkout", "roadmap")),
           await call(h, "roadmap_stage", { action: "start", id: "S01" }),
         ]) {
           assert(receipt.ok, JSON.stringify(receipt));
@@ -2573,12 +2426,19 @@ async function acceptance(name: string, root: string): Promise<void> {
         assert.equal(await readFile(stagePath, "utf8"), before);
         assert.match(await injection(h), /Bound stage: S01, still planned/);
         h.session.sessionManager.appendModeChange("none");
-        const started = await call(h, "roadmap_overlap", { stage: "S01", intent: "Build checkout" });
+        for (const answer of ["free", "unrelated"] as const) {
+          const kept = await call(h, "roadmap_overlap", overlapInput("Touch checkout copy", answer));
+          assert(kept.ok, JSON.stringify(kept));
+          assert.equal(kept.answer, "roadmap");
+          assert.match(kept.summary, /already working in-system/);
+          assert.deepEqual(kept.changedFiles, []);
+        }
+        assert.equal(await readFile(stagePath, "utf8"), before);
+        const started = await call(h, "roadmap_overlap", overlapInput("Build checkout", "roadmap"));
         assert(started.ok, JSON.stringify(started));
         assert.equal(started.answer, "roadmap");
         assert.notDeepEqual(started.changedFiles, []);
         assert.equal((await loadAll(repo)).stages[0]?.status, "active");
-        assert.equal(h.ui.overlapCalls.length, 1);
         assert.match(await injection(h), /Bound stage: S01\. /);
       } else if (name === "planning-gate-direct") {
         const judged: string[] = [];
@@ -2588,13 +2448,12 @@ async function acceptance(name: string, root: string): Promise<void> {
         });
         const stagePath = (await loadAll(repo)).stages[0]?.path as string;
         const before = await readFile(stagePath, "utf8");
-        h.ui.answer = "roadmap";
         h.ui.gateAnswers = ["switch", undefined];
         const switched = await call(h, "roadmap_stage", { action: "start", id: "S01" });
         assert(!switched.ok);
         assert.match(switched.reason, /chose to plan S01/);
         assert.match(switched.hints.join("\n"), /\/prometheus/);
-        const cancelled = await call(h, "roadmap_overlap", { stage: "S01", intent: "Build checkout" });
+        const cancelled = await call(h, "roadmap_overlap", overlapInput("Build checkout", "roadmap"));
         assert(!cancelled.ok);
         assert.match(cancelled.reason, /cancelled at the planning check/);
         assert.equal(await readFile(stagePath, "utf8"), before);
@@ -2681,14 +2540,7 @@ async function acceptance(name: string, root: string): Promise<void> {
         assert(started.ok);
         if (name.includes("join")) assert(started.warnings.includes("another session may be working on this stage"));
         const before = await readFile((await loadAll(repo)).stages[0]?.path as string, "utf8");
-        // Entering a session may construct the UI for the format-upgrade offer; only the overlap dialog is under test here.
-        let uiCalls = 0;
-        const headless = new HeadlessUi({ sendMessage: () => {} });
-        headless.overlap = async () => {
-          uiCalls++;
-          return undefined;
-        };
-        h.setUi(() => (name.endsWith("headless") ? headless : h.ui));
+        h.setUi(() => (name.endsWith("headless") ? new HeadlessUi({ sendMessage: () => {} }) : h.ui));
         for (const stored of [false, true]) {
           if (stored) {
             h.session.sessionManager.appendCustomEntry(`${ENTRY_PREFIX}overlap`, {
@@ -2700,14 +2552,12 @@ async function acceptance(name: string, root: string): Promise<void> {
             });
             await h.runner.emit({ type: "session_start" });
           }
-          const receipt = await call(h, "roadmap_overlap", { stage: "S01", intent: "Continue checkout" });
+          const receipt = await call(h, "roadmap_overlap", overlapInput("Continue checkout", "free"));
           assert(receipt.ok, JSON.stringify(receipt));
           assert.equal(receipt.answer, "roadmap");
           assert.match(receipt.summary, /already working in-system/);
           assert.match(receipt.handoff ?? "", /DC1/);
           assert.deepEqual(receipt.changedFiles, []);
-          assert.equal(h.ui.overlapCalls.length, 0);
-          assert.equal(uiCalls, 0);
           assert.equal((await loadAll(repo)).stages[0]?.free_work_log, "");
           assert.equal(await readFile((await loadAll(repo)).stages[0]?.path as string, "utf8"), before);
         }
@@ -3358,7 +3208,7 @@ async function acceptance(name: string, root: string): Promise<void> {
         assert.deepEqual(h.ui.outcomeCalls, ["R1", "R1", "R1", "R1"]);
         assert((await call(h, "roadmap_check", {})).ok);
       } else if (name === "rebuild") {
-        assert((await call(h, "roadmap_overlap", { stage: "S01", intent: "Free" })).ok);
+        assert((await call(h, "roadmap_overlap", overlapInput("Free", "free"))).ok);
         for (const type of ["session_start", "session_switch", "session_branch", "session_tree"] as const) {
           const earlier = h.session.sessionManager.getLeafId();
           assert(earlier);
@@ -3373,12 +3223,12 @@ async function acceptance(name: string, root: string): Promise<void> {
           if (type === "session_switch") await h.runner.emit({ type, reason: "resume", previousSessionFile: undefined });
           if (type === "session_branch") await h.runner.emit({ type, reason: "fork", previousSessionFile: undefined });
           if (type === "session_tree") await h.runner.emit({ type, oldLeafId: earlier, newLeafId: latest });
-          assert.equal((await call(h, "roadmap_overlap", { stage: "S01", intent: "Read restored answer" })).answer, "unrelated");
+          assert.match(await overlapSummary(h, "Read restored answer", "unrelated"), /already unrelated/);
           h.session.sessionManager.branch(earlier);
           await h.runner.emit({ type: "session_tree", oldLeafId: latest, newLeafId: earlier });
-          assert.equal((await call(h, "roadmap_overlap", { stage: "S01", intent: "Read earlier branch" })).answer, "free");
+          assert.match(await overlapSummary(h, "Read earlier branch", "free"), /already free/);
         }
-        assert.equal(h.ui.overlapCalls.length, 1);
+        assert.equal((await loadAll(repo)).stages[0]?.free_work_log.split("\n").length, 1);
       } else if (name === "pending") {
         assert((await call(h, "roadmap_stage", { action: "start", id: "S01" })).ok);
         h.session.sessionManager.appendCustomEntry(`${ENTRY_PREFIX}pending-close`, {

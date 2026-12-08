@@ -82,30 +82,6 @@ function evidence(name: string, text: string): void {
   if (process.env.ROADMAP_UI_TRANSCRIPT) console.log(`--- ${name}\n${text}`);
 }
 
-const OVERLAP = { stage: { id: "S03", title: "Close gate", status: "active" as const }, intent: "add evidence checks" };
-
-test("overlap shows the stage and three options and maps answers", async () => {
-  const stub = stubUi([
-    "Use the roadmap: bind this session to the stage",
-    "Free work: proceed and log it on the stage",
-    "Unrelated: do not ask again for this stage",
-    undefined,
-  ]);
-  const ui = createTuiUi(stub.ctx, stub.pi);
-  expect(await ui.overlap(OVERLAP)).toBe("roadmap");
-  expect(await ui.overlap(OVERLAP)).toBe("free");
-  expect(await ui.overlap(OVERLAP)).toBe("unrelated");
-  expect(await ui.overlap(OVERLAP)).toBeUndefined();
-  const first = stub.call(0);
-  expect(first.kind).toBe("select");
-  expect(first.title).toContain("S03");
-  expect(first.title).toContain('"Close gate"');
-  expect(first.title).toContain("[active]");
-  expect(first.title).toContain("add evidence checks");
-  expect(first.body).toHaveLength(3);
-  evidence("overlap", stub.transcript(0, 1));
-});
-
 const ROOT = "/work/repo";
 const FILES = [
   { path: `${ROOT}/docs/roadmap/README.md`, content: "# Roadmap\n" },
@@ -342,7 +318,6 @@ test("HeadlessUi returns undefined from every dialog and turns notices into disp
   const direct = stubUi([], false);
   const headless = new HeadlessUi(direct.pi);
   for (const target of [ui, headless]) {
-    expect(await target.overlap(OVERLAP)).toBeUndefined();
     expect(await target.previewConfirm(PREVIEW)).toBeUndefined();
     expect(await target.statusMenu(model([round("R1", "active")], []))).toBeUndefined();
     expect(await target.closeRoundDispositions([todo("T001")])).toBeUndefined();

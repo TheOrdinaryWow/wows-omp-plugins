@@ -368,16 +368,15 @@ export interface OverlapRequest {
   generation: number;
   stage: string;
   intent: string;
+  answer: OverlapAnswer;
   signal?: AbortSignal;
   /** Atlas plans for the handoff; omitted when the caller has no event bus to ask. */
   plans?: PlanLookup;
-  /** Asked only when this session is not bound to the stage and has no stored answer for it. */
-  ask(stage: StageDoc): Promise<OverlapAnswer | undefined>;
   /** The planning check before this answer starts the stage; a refusal stops the start. */
   gate(stage: StageDoc, model: Model, plans: AtlasStagePlan[] | undefined): Promise<Receipt | undefined>;
 }
 
-/** Applies the user's overlap answer (from the dialog or `/roadmap overlap`) once per stage and session. */
+/** Records an overlap answer for this session; a later answer replaces it, and a repeated one writes nothing. */
 export async function resolveOverlap(request: OverlapRequest): Promise<ToolReceipt> {
   const { ses, ctx, repo, owner, generation, signal } = request;
   const planning = planModeActive(ctx);
@@ -398,14 +397,12 @@ export async function resolveOverlap(request: OverlapRequest): Promise<ToolRecei
   ) {
     return { ok: false, reason: `${request.stage} is not an unclosed stage in an active round.`, hints: [] };
   }
-  let stored = ses.overlapAnswer(ctx, repo.repoRoot, current.id);
-  let answer = stored;
   const boundAtStart = ses.getBinding(repo.repoRoot)?.stage === current.id;
   // Plan mode binds a planned stage without starting it; answering roadmap again outside plan mode starts it.
-  const startBound = boundAtStart && current.status === "planned" && !planning;
-  // This session's binding answers for itself, ahead of an earlier free or unrelated answer.
-  if (boundAtStart) answer = "roadmap";
-  else if (!stored) answer = await request.ask(current);
+  const startBound = boundAtStart && current.status === "planned" && !planning && request.answer === "roadmap";
+  // This session's binding answers for itself, ahead of the requested answer.
+  let answer: OverlapAnswer = boundAtStart ? "roadmap" : request.answer;
+  let previous = ses.overlapAnswer(ctx, repo.repoRoot, current.id);
   const guard = (latest: Model): ToolReceipt | undefined => {
     if (signal?.aborted) return { ok: false, reason: "Roadmap overlap cancelled.", hints: [] };
     if (!ses.isCurrent(ctx, generation)) return stale();
@@ -418,10 +415,9 @@ export async function resolveOverlap(request: OverlapRequest): Promise<ToolRecei
     )
       return stale();
     ses.validateBinding(ctx, repo.repoRoot, latest);
-    stored = ses.overlapAnswer(ctx, repo.repoRoot, candidate.id);
-    answer = stored ?? answer;
+    previous = ses.overlapAnswer(ctx, repo.repoRoot, candidate.id);
     const bound = ses.getBinding(repo.repoRoot)?.stage === candidate.id;
-    if (bound && !startBound && (candidate.status === "active" || planning)) {
+    if (bound && !startBound) {
       answer = "roadmap";
       return {
         ok: true,
@@ -434,25 +430,16 @@ export async function resolveOverlap(request: OverlapRequest): Promise<ToolRecei
       };
     }
     if (bound) answer = "roadmap";
-    if (!answer)
-      return {
-        ok: false,
-        reason: "Roadmap overlap: no answer available.",
-        hints: [
-          "Ask the user before beginning overlapping work.",
-          `Without an interactive UI the user answers with /roadmap overlap ${candidate.id} roadmap|free|unrelated [intent]; free work needs the intent.`,
-        ],
-      };
-    if (stored && answer !== "roadmap")
-      return { ok: true, summary: `Overlap answer for ${candidate.id}: ${answer}.`, answer, changedFiles: [], warnings: [] };
+    if (answer !== "roadmap" && answer === previous)
+      return { ok: true, summary: `Overlap answer for ${candidate.id} is already ${answer}.`, answer, changedFiles: [], warnings: [] };
   };
   const onSuccess = (): void => {
-    if (!ses.isCurrent(ctx, generation) || !answer) return;
+    if (!ses.isCurrent(ctx, generation)) return;
     if (answer === "roadmap") ses.bind(ctx, repo.repoRoot, current.id);
-    if (!stored) ses.answerOverlap(ctx, repo.repoRoot, current.id, answer);
+    if (answer !== previous) ses.answerOverlap(ctx, repo.repoRoot, current.id, answer);
   };
   let receipt: Receipt;
-  if (answer === "free" && !stored)
+  if (answer === "free")
     receipt = await recordFreeWork(repo, owner, { stage: request.stage, intent: request.intent }, { signal, guard, onSuccess });
   else if (answer === "roadmap") {
     const plans = request.plans?.(current.id);
@@ -568,7 +555,7 @@ export function registerTools(
   gate: PlanningGate,
 ): void {
   const z = pi.zod;
-  const overlapFlights = new Map<string, Promise<ToolReceipt>>();
+  const overlapAnswer = z.enum(["roadmap", "free", "unrelated"]);
   const criterion = z.object({ id: z.string().optional(), statement: z.string(), verify: z.string() });
   const stageFields = {
     id: z.string().optional(),
@@ -688,7 +675,14 @@ export function registerTools(
     reference: z.string().optional(),
   });
   const checkParameters = z.object({ fix: z.boolean().optional() });
-  const overlapParameters = z.object({ stage: z.string(), intent: z.string() });
+  const overlapParameters = z.object({
+    stage: z.string(),
+    intent: z.string().describe("The user's request in one line; free work logs it on the stage."),
+    answer: overlapAnswer.describe(
+      "roadmap: the work advances the stage's done criteria or scope in. free: it touches the stage's area without advancing its criteria. unrelated: the scopes do not genuinely overlap. Choose free when torn between roadmap and free.",
+    ),
+    reason: z.string().describe("One line on why this answer fits; shown to the user."),
+  });
   const initParameters = z.object({
     project: z.object({ name: z.string(), description: z.string() }),
     round,
@@ -815,18 +809,16 @@ export function registerTools(
     ...roadmapToolCard("roadmap_overlap"),
     label: "Roadmap overlap",
     description:
-      "Ask the user once per stage/session whether overlapping work should use the roadmap, be logged as free work, or be treated as unrelated. A free-work append reports its zero-based index; use roadmap_stage revise_free_work/delete_free_work with id/index to correct uncommitted entries. Subagents do not prompt.",
+      "Decide yourself, without asking the user, whether a request that overlaps an unclosed stage is roadmap work (starts or joins the stage and binds this session), free work (logs a line on the stage) or unrelated, and record that answer. A later call replaces a free or unrelated answer; repeating an answer writes nothing. A free-work append reports its zero-based index; use roadmap_stage revise_free_work/delete_free_work with id/index to correct uncommitted entries. Subagents do not record answers.",
     parameters: overlapParameters,
     approval: "write",
     async execute(_id, params: typeof overlapParameters.infer, signal, _onUpdate, ctx) {
       if (ctx.agent.kind === "sub")
-        return toolResult({ ok: true, summary: "Subagents do not ask overlap questions.", changedFiles: [], warnings: [] });
+        return toolResult({ ok: true, summary: "Subagents do not record overlap answers.", changedFiles: [], warnings: [] });
+      if (!params.reason.trim()) return toolResult({ ok: false, reason: "roadmap_overlap needs a one-line reason.", hints: [] });
       const generation = ses.currentGeneration(ctx);
-      return run(ctx, (repo, owner) => {
-        const key = JSON.stringify([owner.sessionId, repo.repoRoot, params.stage, generation]);
-        const pending = overlapFlights.get(key);
-        if (pending) return pending;
-        const flight = resolveOverlap({
+      return run(ctx, (repo, owner) =>
+        resolveOverlap({
           ses,
           ctx,
           repo,
@@ -834,15 +826,13 @@ export function registerTools(
           generation,
           stage: params.stage,
           intent: params.intent,
+          answer: params.answer,
           signal,
           plans: planLookup(pi.events, ctx, repo.repoRoot),
-          ask: (current) => uiFor(ctx).overlap({ stage: current, intent: params.intent }),
           gate: (current, model, plans) =>
             gate.check({ ses, ctx, repoRoot: repo.repoRoot, model, stage: current, ui: uiFor(ctx), plans, signal }),
-        }).finally(() => overlapFlights.delete(key));
-        overlapFlights.set(key, flight);
-        return flight;
-      });
+        }),
+      );
     },
   });
   pi.registerTool({

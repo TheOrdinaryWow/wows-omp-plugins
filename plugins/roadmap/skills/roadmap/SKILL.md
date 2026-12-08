@@ -45,7 +45,7 @@ The user starts initialization with `/init-project`. Gather facts from the repos
 2. Define the round goal, constraints, non-goals, and principles. Principles cite ADR ids, either initial ADRs or existing ones in a managed `docs/adr/`; they never restate the decisions.
 3. Identify decisions already made. Capture their context, genuine alternatives, rationale, and consequences as initial ADRs; `roadmap_init` creates them through the adr plugin in the same confirmed preview, numbered after any existing ADRs. An initial ADR's `id` is an alias that principles and stage text may cite and must not equal an existing ADR id; its `stage` names an initial stage alias. Don't invent options or approval history.
 4. Break the round into stages. For each, record an objective, scope in and out, done criteria with a specific verification method, and dependencies. Separate prerequisites from work that merely follows another stage.
-5. Confirm the interview summary with the user. Submit the agreed project, charter, ADRs, and stages through `roadmap_init`; let the plugin show the rendered file preview and obtain confirmation before writing. Cancellation or no answer isn't approval. Without a UI, the tool returns the preview and a `/roadmap confirm <token>` command instead of writing: show both to the user, and never run or claim the confirmation yourself. The same applies to `roadmap_round_plan`, `roadmap_round_open`, and the upgrade, drop-round and retarget command previews. When `roadmap_overlap` has no answer without a UI, ask the user and name `/roadmap overlap <stage> roadmap|free|unrelated [intent]`.
+5. Confirm the interview summary with the user. Submit the agreed project, charter, ADRs, and stages through `roadmap_init`; let the plugin show the rendered file preview and obtain confirmation before writing. Cancellation or no answer isn't approval. Without a UI, the tool returns the preview and a `/roadmap confirm <token>` command instead of writing: show both to the user, and never run or claim the confirmation yourself. The same applies to `roadmap_round_plan`, `roadmap_round_open`, and the upgrade, drop-round and retarget command previews.
 
 Rounds use `planned`, `active`, `closed` or `dropped`, with at most one active. Planning, revising, opening, dropping and closing rounds are user-command decisions, not autonomous agent actions. Round IDs follow creation order, never change and are never reused. No separate milestone record exists.
 
@@ -93,15 +93,15 @@ When moving an open item out of a planned round's TODO document to another round
 
 ## Overlap and free work
 
-In a free session, the main agent calls `roadmap_overlap` with the candidate stage and the user's intent when a request appears to match an unclosed stage. Overlap detection depends on the agent noticing; it isn't a classifier. Closed and dropped stages aren't candidates.
+In a free session, the main agent calls `roadmap_overlap` with the candidate stage, the user's intent, its own `answer` and a one-line `reason` when a request appears to match an unclosed stage. Decide the answer yourself; don't ask the user, who usually cannot judge stage scope on the spot. Read the stage with `roadmap_status` first when its scope or criteria aren't already in view. Overlap detection depends on the agent noticing; it isn't a classifier. Closed and dropped stages aren't candidates.
 
-The plugin asks once per stage per session, and remembers the answer across compaction:
+- **roadmap**, when the work advances the stage's done criteria or its scope in: starts or joins the stage, binds the session, and returns its handoff. In plan mode it only binds a planned stage, as `start` does there. The planning check may still ask the user.
+- **free**, when the work touches the stage's area without advancing its criteria: leaves the session outside that stage and appends a line to its Free-work log. When the stage is later started, verify in code what already exists before planning duplicate work. The log isn't completion evidence.
+- **unrelated**, when the scopes don't genuinely overlap: records the false positive without binding the session.
 
-- **Use the roadmap** starts or joins the stage, binds the session, and returns its handoff. In plan mode it only binds a planned stage, as `start` does there.
-- **Free work** leaves the session outside that stage and appends a line to its Free-work log. When the stage is later started, verify in code what already exists before planning duplicate work. The log isn't completion evidence.
-- **Unrelated** records the false positive without binding the session.
+When torn between roadmap and free, choose free: it doesn't start the stage and is easy to revise. The answer is kept per stage and session across compaction. Repeating it writes nothing; a different answer replaces it, so call again when the user corrects you or the work turns out differently. Switching away from free leaves the logged line; remove it with `roadmap_stage` `delete_free_work` if it was wrong. The user can also record an answer with `/roadmap overlap <stage> roadmap|free|unrelated [intent]`.
 
-An already-bound stage returns in-system with its handoff, without a dialog or free-work entry, even without a UI; its binding takes precedence over an earlier free/unrelated answer. A stage bound in plan mode and still planned starts when the overlap is answered again outside plan mode. Otherwise don't re-ask after a stored answer. Without a UI, no answer is recorded; don't choose for the user. Subagents don't conduct this overlap dialog.
+An already-bound stage returns in-system with its handoff whatever the answer, without a free-work entry, even without a UI. A stage bound in plan mode and still planned starts when the overlap is answered roadmap again outside plan mode. Subagents don't record overlap answers.
 
 ## Consistency and recovery
 

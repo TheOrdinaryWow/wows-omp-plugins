@@ -70,7 +70,7 @@ The plugin checks that the evidence is complete, not that it is true; the agent 
 
 ### Work that is not on the roadmap
 
-Not everything needs a stage. When the agent notices that a request overlaps an unfinished stage, it asks you once per stage and session whether to do it as part of the roadmap, log it as free work on that stage, or treat it as unrelated. Free work is a one-line note on the stage and says nothing about its criteria.
+Not everything needs a stage. When the agent notices that a request overlaps an unfinished stage, it decides whether the work belongs to the roadmap (it starts or joins the stage), counts as free work on that stage, or is unrelated. The tool card shows its answer with a one-line reason. When it cannot tell roadmap work from free work, it picks free work, which does not start the stage. If it gets it wrong, tell the agent or run `/roadmap overlap <stage> roadmap|free|unrelated [intent]`; free work needs the intent, for example `/roadmap overlap S01 free "Fix checkout copy"`. Free work is a one-line note on the stage and says nothing about its criteria.
 
 ### Close a round and start the next
 
@@ -112,7 +112,7 @@ All commands run in the main session and complete subcommands, stage IDs and rou
 | `/roadmap drop-round <id> <reason>` | Drop a planned round and its stages. |
 | `/roadmap retarget <round-or-stage> <YYYY-MM-DD\|none>` | Set or clear a target date. |
 | `/roadmap close-round [outcome=<assessment>:<summary>] [<todo>=<disposition>[:<reference>] …]` | Close the active round. The arguments answer its questions in advance, for example `outcome=partial:"checkout shipped, refunds moved" T001=resolved:abc1234 T002=wontfix:"out of scope" T003=carried`. |
-| `/roadmap overlap <stage> roadmap\|free\|unrelated [intent]` | Answer the "is this part of the roadmap?" question by command. |
+| `/roadmap overlap <stage> roadmap\|free\|unrelated [intent]` | Set or correct the overlap answer for a stage, for example when the agent gets it wrong. |
 | `/roadmap proceed <stage>` | Answer the planning check by command and let the stage start the way you are working now. |
 | `/roadmap confirm <token>` | Confirm a preview when no dialog was available. |
 
@@ -140,7 +140,7 @@ For changes you make through the console, a preview lists the files on the left 
 
 ### What the agent does
 
-The agent reads and changes the roadmap through the `roadmap_*` tools: reading status, adding and changing stages, starting and closing them, managing TODOs, checking the documents, and asking you about overlapping work. Setting up the roadmap and changing rounds only happen after you run the matching command and confirm its preview. Subagents can use the tools too, but never ask you anything. Decisions go through the adr plugin's tools.
+The agent reads and changes the roadmap through the `roadmap_*` tools: reading status, adding and changing stages, starting and closing them, managing TODOs, checking the documents, and deciding whether overlapping work belongs to a stage. Setting up the roadmap and changing rounds only happen after you run the matching command and confirm its preview. Subagents can use the tools too, but never ask you anything. Decisions go through the adr plugin's tools.
 
 ## Settings
 
@@ -177,7 +177,7 @@ Changes apply the next time you use `/roadmap` or the agent reads the roadmap.
 
 - Setup needs a fresh `docs/roadmap/`. An existing roadmap, or a `docs/adr/` with files the adr plugin does not manage, cannot be taken over.
 - Planned rounds cannot be skipped or renumbered, and IDs of dropped rounds are not reused.
-- The agent asks about overlapping work only when it notices the overlap.
+- The agent judges overlapping work only when it notices the overlap, and its judgment can be wrong; correct it with `/roadmap overlap`.
 - The planning check sizes a stage from its document alone, so it can be wrong. It needs a judge model with calibrated confidence in OMP's `judge` role. A `judge` role that points to an ordinary chat model is not used.
 - The protection against direct edits is best effort, especially for shell commands. It is not a sandbox.
 - Joining an active stage warns about other sessions but does not reserve the stage.

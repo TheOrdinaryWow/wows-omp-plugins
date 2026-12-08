@@ -22,11 +22,6 @@ export type OverlapAnswer = "roadmap" | "free" | "unrelated";
 export type StatusMenuAction = "check" | "stage" | "new-round" | "plan-round" | "round" | "close-round" | "close";
 export type RoundTodoDisposition = "resolved" | "wontfix" | "carried";
 
-export interface OverlapQuestion {
-  stage: { id: string; title: string; status: StageStatus };
-  intent: string;
-}
-
 /** How the session is about to work on a stage: inside plan mode, or implementing without a plan. */
 export type WorkMode = "planning" | "direct";
 /** `switch` takes the suggested way of working instead; `proceed` keeps the current one for this stage and session. */
@@ -66,7 +61,6 @@ export type UpgradePurpose = "upgrade" | "round-outcome";
 export interface RoadmapUi {
   /** False when no dialog can be answered (`hasUI === false`); callers then take their non-interactive path. */
   readonly interactive: boolean;
-  overlap(q: OverlapQuestion): Promise<OverlapAnswer | undefined>;
   /** Fullscreen with the uiMenu setting in a terminal UI, where Esc declines; the select/editor menu otherwise. */
   previewConfirm(p: { title: string; root: string; files: PreviewFile[] }): Promise<boolean | undefined>;
   /** Whether bare `/roadmap` opens the fullscreen console now: a terminal UI with the uiMenu setting `fullscreen`. */
@@ -96,10 +90,6 @@ export class HeadlessUi implements RoadmapUi {
   readonly interactive = false;
 
   constructor(private readonly pi: RoadmapMessenger) {}
-
-  async overlap(): Promise<undefined> {
-    return undefined;
-  }
 
   async planningGate(): Promise<undefined> {
     return undefined;
@@ -153,12 +143,6 @@ export const STATUS_GLYPHS: Record<StageStatus, string> = {
   closed: "●",
   dropped: "×",
 };
-
-const OVERLAP_OPTIONS: ReadonlyArray<readonly [string, OverlapAnswer]> = [
-  ["Use the roadmap: bind this session to the stage", "roadmap"],
-  ["Free work: proceed and log it on the stage", "free"],
-  ["Unrelated: do not ask again for this stage", "unrelated"],
-];
 
 const GATE_DIALOGS: Readonly<
   Record<WorkMode, { title: (stage: string) => string; options: ReadonlyArray<readonly [string, GateAnswer | undefined]> }>
@@ -278,9 +262,6 @@ export function createTuiUi(
 
   return {
     interactive: true,
-    overlap: (q) =>
-      choose(`This request overlaps stage ${q.stage.id} "${q.stage.title}" [${q.stage.status}]\nRequest: ${q.intent}`, OVERLAP_OPTIONS),
-
     planningGate: (q) => {
       const dialog = GATE_DIALOGS[q.mode];
       return choose(dialog.title(`${q.stage.id} "${q.stage.title}"`), dialog.options);
