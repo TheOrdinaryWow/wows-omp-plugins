@@ -522,7 +522,7 @@ async function scenario(name: string, root: string): Promise<void> {
       assert.deepEqual(await hook("input", { text: "/prometheus", source: "interactive" }), { text: "/plan" });
       assert(!activeTools.includes("bash"));
       mode = false;
-      await hook("mode_changed", { previous: { plan: { status: "active" } }, state: { plan: { status: "paused" } } });
+      await hook("mode_changed", { previous: { plan: { status: "active" } }, state: { plan: { status: "inactive" } } });
     } else if (name === "planning-bash-abort") {
       await hook("session_shutdown");
       assert(!activeTools.includes("bash"));

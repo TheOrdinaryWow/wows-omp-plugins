@@ -3251,7 +3251,7 @@ export default function prometheus(pi: ExtensionAPI): void {
     }
     if (record?.phase !== "planning") return;
     if (event.state.plan.status !== "active" && event.previous.plan.status !== "active") return;
-    if (event.state.plan.status === "paused" || (event.state.plan.status === "inactive" && !record.planFilePath)) {
+    if (event.state.plan.status === "inactive" && !record.planFilePath) {
       restoreApprovalTiers(live);
       await endPlanning(ctx, record);
     }

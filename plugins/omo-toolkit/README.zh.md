@@ -17,7 +17,7 @@
 omp plugin install omo-toolkit@wows-omp-plugins
 ```
 
-需要 OMP 19.3.0 或更高版本。安装后重启会话。
+需要 OMP 19.5.0 或更高版本。安装后重启会话。
 
 ## 快速上手
 

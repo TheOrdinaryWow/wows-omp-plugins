@@ -988,7 +988,7 @@ async function acceptance(name: string, root: string): Promise<void> {
           if (mode === "apply_patch") {
             return { input: `*** Begin Patch\n*** Update File: ${path}\n@@\n-${heading}\n+# Changed\n*** End Patch` };
           }
-          if (mode === "sloppy") return { input: `*** Edit File: ${path}\n*** Find\n${heading}\n*** Replace\n# Changed` };
+          if (mode === "sloppy") return { input: `@@:open ${path}\n@@:find\n${heading}\n@@:rep\n# Changed` };
           assert(read);
           const snapshot: AgentToolResult<unknown> = await read.execute(`mode-read-${crypto.randomUUID()}`, { path });
           const text = snapshot.content.map((part) => (part.type === "text" ? part.text : "")).join("\n");
