@@ -29,7 +29,6 @@ export function registerTodoWrapper(pi: ExtensionAPI, options: TodoWrapperOption
     approval: "read" as const,
     strict: true,
     lenientArgValidation: true,
-    concurrency: "exclusive",
     loadMode: "discoverable" as const,
     ...todoCard,
     async execute(

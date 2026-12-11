@@ -123,14 +123,12 @@ async function hostCheck(root: string): Promise<void> {
     const tool = session.getToolByName("todo");
     assert(tool);
     const properties = tool as typeof tool & {
-      concurrency?: string;
       lenientArgValidation?: boolean;
       renderCall?: (args: unknown, options: unknown, theme: unknown) => unknown;
       renderResult?: (result: unknown, options: unknown, theme: unknown, args?: unknown) => unknown;
       mergeCallAndResult?: boolean;
     };
     assert.equal(tool.approval, "read");
-    assert.equal(properties.concurrency, "exclusive");
     assert.equal(properties.lenientArgValidation, true);
     assert.equal(tool.strict, true);
     assert.equal(tool.loadMode, "discoverable");
