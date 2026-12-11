@@ -7,6 +7,14 @@
 - Preflight the complete mass-ulw graph and saved status before launching any child; execute one inspected dependency frontier at a time and distinguish returned reports from verified acceptance.
 - Sequence heavy review synthesis after independent review reports while leaving ultrawork mode, keywords, and commands unchanged.
 
+## [0.8.8](https://github.com/TheOrdinaryWow/wows-omp-plugins/compare/omo-ultrawork@0.8.7...omo-ultrawork@0.8.8) (2026-12-11)
+
+
+### Bug Fixes
+
+* **omo-ultrawork:** background long commands with cmd & instead of the removed bash async flag ([8410a8a](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/8410a8a1ddecbd9a9b3c9e108d1546294b98daeb))
+* raise supported OMP floor to 19.5.0 ([2c34db3](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/2c34db3f98e7c7c8ab54bfa69f0d63939b860d9e))
+
 ## [0.8.7](https://github.com/TheOrdinaryWow/wows-omp-plugins/compare/omo-ultrawork@0.8.6...omo-ultrawork@0.8.7) (2026-11-29)
 
 

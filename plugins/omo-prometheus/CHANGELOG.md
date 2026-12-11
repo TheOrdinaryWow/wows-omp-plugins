@@ -24,6 +24,13 @@
 - Require final native task success after isolation postprocessing; reject early completion events and invalidate older receipts without final-result proof.
 - Accept a gate or verifier `outputSchema` sent as JSON text, the only form models on strict tool-schema providers such as OpenAI Responses can send; every such dispatch used to be refused.
 
+## [0.33.5](https://github.com/TheOrdinaryWow/wows-omp-plugins/compare/omo-prometheus@0.33.4...omo-prometheus@0.33.5) (2026-12-11)
+
+
+### Bug Fixes
+
+* raise supported OMP floor to 19.5.0 ([2c34db3](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/2c34db3f98e7c7c8ab54bfa69f0d63939b860d9e))
+
 ## [0.33.4](https://github.com/TheOrdinaryWow/wows-omp-plugins/compare/omo-prometheus@0.33.3...omo-prometheus@0.33.4) (2026-11-30)
 
 

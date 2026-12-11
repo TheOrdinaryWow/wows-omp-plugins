@@ -8,6 +8,13 @@
 - Align debugging and Git guidance with observed evidence, user-owned decisions, and previously authorized commit cadence.
 - Inject an agent selection protocol into the main agent's system prompt when the `task` roster lists omo-toolkit agents: domain-to-agent lanes, `deep-low` as the default, and handling of `ESCALATE: deep-high` and `ESCALATE: parent` results by re-dispatching with the same task `name`.
 
+## [0.8.9](https://github.com/TheOrdinaryWow/wows-omp-plugins/compare/omo-toolkit@0.8.8...omo-toolkit@0.8.9) (2026-12-11)
+
+
+### Bug Fixes
+
+* raise supported OMP floor to 19.5.0 ([2c34db3](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/2c34db3f98e7c7c8ab54bfa69f0d63939b860d9e))
+
 ## [0.8.8](https://github.com/TheOrdinaryWow/wows-omp-plugins/compare/omo-toolkit@0.8.7...omo-toolkit@0.8.8) (2026-11-30)
 
 

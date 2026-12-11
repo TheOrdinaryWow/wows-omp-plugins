@@ -1,6 +1,6 @@
 {
   "name": "omo-toolkit",
-  "version": "0.8.8",
+  "version": "0.8.9",
   "description": "Port of oh-my-openagent category agents, research agents, skills, and documentation MCPs for OMP",
   "author": {
     "name": "TheOrdinaryWow"

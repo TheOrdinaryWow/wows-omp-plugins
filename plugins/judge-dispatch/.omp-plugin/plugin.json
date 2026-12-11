@@ -1,6 +1,6 @@
 {
   "name": "judge-dispatch",
-  "version": "0.9.8",
+  "version": "0.9.9",
   "description": "Route OMP subagent types with native judge-role judgments",
   "author": {
     "name": "TheOrdinaryWow"
