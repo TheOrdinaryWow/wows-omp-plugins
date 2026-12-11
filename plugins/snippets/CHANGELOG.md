@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.10](https://github.com/TheOrdinaryWow/wows-omp-plugins/compare/snippets@0.2.9...snippets@0.2.10) (2026-12-11)
+
+
+### Bug Fixes
+
+* raise supported OMP floor to 19.5.0 ([2c34db3](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/2c34db3f98e7c7c8ab54bfa69f0d63939b860d9e))
+
 ## [0.2.9](https://github.com/TheOrdinaryWow/wows-omp-plugins/compare/snippets@0.2.8...snippets@0.2.9) (2026-11-29)
 
 

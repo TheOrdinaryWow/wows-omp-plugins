@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.1](https://github.com/TheOrdinaryWow/wows-omp-plugins/compare/roadmap@0.12.0...roadmap@0.12.1) (2026-12-11)
+
+
+### Bug Fixes
+
+* raise supported OMP floor to 19.5.0 ([2c34db3](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/2c34db3f98e7c7c8ab54bfa69f0d63939b860d9e))
+
 ## [0.12.0](https://github.com/TheOrdinaryWow/wows-omp-plugins/compare/roadmap@0.11.5...roadmap@0.12.0) (2026-12-08)
 
 

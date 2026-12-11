@@ -1,6 +1,6 @@
 {
   "name": "adr",
-  "version": "0.5.6",
+  "version": "0.5.7",
   "description": "Tool-managed MADR architecture decision records",
   "author": {
     "name": "TheOrdinaryWow"

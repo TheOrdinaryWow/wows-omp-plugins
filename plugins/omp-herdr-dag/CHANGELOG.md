@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.7.8](https://github.com/TheOrdinaryWow/wows-omp-plugins/compare/omp-herdr-dag@0.7.7...omp-herdr-dag@0.7.8) (2026-12-11)
+
+
+### Bug Fixes
+
+* **omp-herdr-dag:** drop the todo concurrency field the host no longer reads ([093e6df](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/093e6df9261d5ab1dc6cce79be74912d3ec0945b))
+* raise supported OMP floor to 19.5.0 ([2c34db3](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/2c34db3f98e7c7c8ab54bfa69f0d63939b860d9e))
+
 ## [0.7.7](https://github.com/TheOrdinaryWow/wows-omp-plugins/compare/omp-herdr-dag@0.7.6...omp-herdr-dag@0.7.7) (2026-11-29)
 
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.12](https://github.com/TheOrdinaryWow/wows-omp-plugins/compare/audit-goal@0.4.11...audit-goal@0.4.12) (2026-12-11)
+
+
+### Bug Fixes
+
+* raise supported OMP floor to 19.5.0 ([2c34db3](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/2c34db3f98e7c7c8ab54bfa69f0d63939b860d9e))
+
 ## [0.4.11](https://github.com/TheOrdinaryWow/wows-omp-plugins/compare/audit-goal@0.4.10...audit-goal@0.4.11) (2026-11-30)
 
 
