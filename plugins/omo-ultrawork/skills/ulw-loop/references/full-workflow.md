@@ -85,7 +85,7 @@ Use the surface the criterion names. Every artifact must be non-empty.
 
 These are not evidence: a printed command, `--dry-run`, "should respond", "looks correct", or a passing test suite alone. Baseline `lint`, `typecheck`, and `test` runs are necessary, but they never prove completion.
 
-Start a named service with a `ready` probe, or a finite long command with `bash` `async: true`. Record ownership and teardown at creation, including command temp/cache roots as described above. Completion notifications arrive automatically; `wait` is for blocked work you started, not polling.
+Start a named service with a `ready` probe, or a finite long command in `bash` as `cmd &` (a backgrounded shell job). Record ownership and teardown at creation, including command temp/cache roots as described above. Completion notifications arrive automatically; `wait` is for blocked work you started, not polling.
 
 ## Research goals
 

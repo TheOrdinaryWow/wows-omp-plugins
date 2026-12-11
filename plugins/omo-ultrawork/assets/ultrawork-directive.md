@@ -62,7 +62,7 @@ Before a scenario, record its exact invocation, concrete inputs, and binary expe
 
 ## Waiting and children
 
-Launch long commands with `bash` `async: true`, or named services with a `ready` probe. Results arrive automatically. Use `wait` only when blocked on work you started, never as a sleep or polling loop; do independent work while it runs.
+Launch long commands in `bash` as `cmd &` (backgrounded shell jobs), or named services with a `ready` probe. Results arrive automatically. Use `wait` only when blocked on work you started, never as a sleep or polling loop; do independent work while it runs.
 
 Each self-contained child prompt starts with `TASK:`, then `DELIVERABLE`, `SCOPE`, `VERIFY`, and `STOP WHEN`. Name exact allowed writes, needed facts, skills, criterion, artifact paths, and resource ownership. `VERIFY` explicitly authorizes and names its required checks or real-surface scenarios; an agent definition alone does not authorize verification. For producer/consumer work, both prompts name the same accessible absolute physical handoff path. An ordering edge or parent-local `local://` URI does not transport a file between sessions. The consumer fails if the handoff is missing or insufficient, rather than inventing output.
 
