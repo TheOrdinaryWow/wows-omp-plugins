@@ -304,7 +304,7 @@ export default function ultrawork(pi: ExtensionAPI): void {
       }
     }
     if (state.mode || keyword) {
-      if (keyword && !embedded && configured?.precise) await enablePrecise(ctx);
+      if (keyword && !embedded && !state.armed && configured?.precise) await enablePrecise(ctx);
       state.armed = true;
       state.rearmPending = false;
       persist(ctx, state);

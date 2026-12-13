@@ -161,6 +161,10 @@ async function scenario(name: string, root: string): Promise<void> {
       const transformed = (await hook("input", { source: "user", text: "ulw finish the parser" })) as { text: string };
       assert(transformed.text.includes("<ultrawork-mode>"));
       assert.deepEqual(modeRequests, [enter, enter], "a keyword can enable precise mode too");
+      preciseStatus = "inactive";
+      const reminded = (await hook("input", { source: "user", text: "ulw verify the parser" })) as { text: string };
+      assert(reminded.text.includes("<omo-ultrawork-reminder>"));
+      assert.deepEqual(modeRequests, [enter, enter], "a keyword in an armed session leaves a manual /precise exit alone");
 
       AgentRegistry.resetGlobalForTests();
       manager = SessionManager.create(cwd, join(root, "sessions"));
@@ -183,9 +187,6 @@ async function scenario(name: string, root: string): Promise<void> {
         assert(transformed.text.includes("<ultrawork-mode>") || transformed.text.includes("<omo-ultrawork-reminder>"));
       }
       assert.equal(notices.filter((text) => text.includes("Exit plan mode first.")).length, 1);
-      refusal = "Exit vibe mode first.";
-      await hook("input", { source: "user", text: "ulw finish the parser" });
-      assert.equal(notices.filter((text) => text.includes("Exit vibe mode first.")).length, 1);
       assert.deepEqual((await snapshot()).state, payload(false, true));
       return;
     }
