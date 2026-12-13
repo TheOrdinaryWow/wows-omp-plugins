@@ -85,7 +85,7 @@ describe("switch-until model picker", () => {
 
   test("marks models whose window the conversation exceeds", () => {
     const { screen } = open(120, { contextTokens: 50_000 });
-    expect(screen()).toMatch(/openai\/gpt-mini-test\s+GPT Mini Test · 8k ctx · compacts first/);
+    expect(screen()).toMatch(/openai\/gpt-mini-test\s+GPT Mini Test · 8k ctx · needs compaction/);
   });
 
   test("searches by typing, clears on escape, then cancels", () => {

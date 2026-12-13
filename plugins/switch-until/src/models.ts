@@ -1,3 +1,4 @@
+import { Tokenizer } from "@oh-my-pi/pi-agent-core";
 import type { Model } from "@oh-my-pi/pi-ai";
 import type { ExtensionContext } from "@oh-my-pi/pi-coding-agent";
 import { formatModelStringWithRouting, getModelMatchPreferences, resolveCliModel } from "@oh-my-pi/pi-coding-agent/config/model-resolver";
@@ -6,6 +7,8 @@ import { createModelBrowserSource } from "@oh-my-pi/pi-coding-agent/modes/model-
 import { AgentRegistry } from "@oh-my-pi/pi-coding-agent/registry/agent-registry";
 import type { AgentSession } from "@oh-my-pi/pi-coding-agent/session/agent-session";
 import { isLocalAgentSession } from "@oh-my-pi/pi-coding-agent/session/agent-session-handle";
+import { computeNonMessageTokens } from "@oh-my-pi/pi-coding-agent/session/context-usage";
+import { getReadableCompactionEntry } from "@oh-my-pi/pi-coding-agent/session/session-context";
 import type { ConfiguredThinkingLevel } from "@oh-my-pi/pi-coding-agent/utils/render-utils";
 import { createRoot, nativeRendering } from "@oh-my-pi/pi-tui";
 
@@ -101,9 +104,20 @@ export async function pickModel(ctx: ExtensionContext, session: AgentSession): P
   return model ? { model } : undefined;
 }
 
-export function needsCompaction(ctx: ExtensionContext, model: Model): boolean {
+function needsCompaction(ctx: ExtensionContext, session: AgentSession, model: Model): boolean {
   const window = model.contextWindow ?? 0;
-  return window > 0 && (ctx.getContextUsage()?.tokens ?? 0) > window;
+  if (window <= 0) return false;
+  const current = ctx.models.current();
+  if (current && (current.provider !== model.provider || current.api !== model.api)) {
+    const branch = ctx.sessionManager.getBranch();
+    if (getReadableCompactionEntry(branch, current) !== getReadableCompactionEntry(branch, model)) {
+      const tokenizer = new Tokenizer(model);
+      const messages = session.buildDisplaySessionContext(model).messages;
+      const overhead = computeNonMessageTokens(session, tokenizer, session.settings.revision);
+      return overhead + tokenizer.countMessages(messages, { excludeEncryptedReasoning: true }) > window;
+    }
+  }
+  return (ctx.getContextUsage()?.tokens ?? 0) > window;
 }
 
 export async function compactToFit(
@@ -112,9 +126,9 @@ export async function compactToFit(
   model: Model,
   options?: { suppressContinuation?: boolean; signal?: AbortSignal },
 ): Promise<void> {
-  if (!needsCompaction(ctx, model)) return;
+  if (!needsCompaction(ctx, session, model)) return;
   await session.compact(undefined, { readerModel: model, ...options });
-  if (needsCompaction(ctx, model)) {
+  if (needsCompaction(ctx, session, model)) {
     throw new Error(
       `The context still exceeds the ${model.contextWindow}-token window of ${formatModelStringWithRouting(model)} after compaction.`,
     );

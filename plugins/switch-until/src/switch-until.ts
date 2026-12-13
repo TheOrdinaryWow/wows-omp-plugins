@@ -24,7 +24,6 @@ import {
   disarmPrewalk,
   matchesModel,
   modelLabel,
-  needsCompaction,
   pickModel,
   resolveSelection,
   sessionFor,
@@ -276,12 +275,10 @@ export function registerSwitchUntil(pi: ExtensionAPI, deps: SwitchUntilDependenc
       const original = resolveRestorePoint(run, (selector) => resolveExactModelIdentity(selector, ctx.modelRegistry));
       if (!original) throw new Error(`Original model ${run.original.selector} is unavailable.`);
       const { model, thinking } = original;
-      if (needsCompaction(ctx, model)) {
-        await compactToFit(ctx, session, model, {
-          signal: current.controller.signal,
-          suppressContinuation: continues === undefined ? undefined : !continues,
-        });
-      }
+      await compactToFit(ctx, session, model, {
+        signal: current.controller.signal,
+        suppressContinuation: continues === undefined ? undefined : !continues,
+      });
       if (!stillOwnsModel(ctx, current)) return;
       if (
         reason === "met" &&
@@ -336,7 +333,7 @@ export function registerSwitchUntil(pi: ExtensionAPI, deps: SwitchUntilDependenc
     if (!branched && !lostTargetPin && selector !== restoredDefault) return;
     const model = resolveExactModelIdentity(target.selector, ctx.modelRegistry);
     if (!model) throw new Error(`Saved target ${target.selector} is unavailable.`);
-    if (needsCompaction(ctx, model)) await compactToFit(ctx, session, model, { signal: controller.signal });
+    await compactToFit(ctx, session, model, { signal: controller.signal });
     const before = ctx.sessionManager.getBranch();
     if (!isCurrent(ctx, current) || !matchesModel(ctx.models.current(), live) || modelChanges(before, modelEntryId).explicit) return;
     const prior = before.findLast((entry) => entry.type === "model_change");
@@ -596,8 +593,10 @@ export function registerSwitchUntil(pi: ExtensionAPI, deps: SwitchUntilDependenc
         switching = true;
         try {
           const originalSelection = captureSelection(original, session);
-          await compactToFit(ctx, session, pick.model);
-          if (!isSetupCurrent()) throw new Error("The session changed during switch-until setup. Run the command again.");
+          if (session.isStreaming) {
+            await compactToFit(ctx, session, pick.model);
+            if (!isSetupCurrent()) throw new Error("The session changed during switch-until setup. Run the command again.");
+          }
           if (!deps.hasNativeJudge(ctx, pick.model)) throw new Error(NATIVE_JUDGE_HINT);
           await session.setModelTemporary(pick.model, pick.thinking ?? pick.model.thinking?.defaultLevel);
           if (ctx.sessionManager.getSessionId() !== sessionId || active !== previous || !matchesModel(ctx.models.current(), pick.model)) {

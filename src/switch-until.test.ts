@@ -8,6 +8,7 @@ import type { CompactOptions, ExtensionAPI, ExtensionContext } from "@oh-my-pi/p
 import { formatModelStringWithRouting } from "@oh-my-pi/pi-coding-agent/config/model-resolver";
 import { Settings } from "@oh-my-pi/pi-coding-agent/config/settings";
 import type { AgentSession } from "@oh-my-pi/pi-coding-agent/session/agent-session";
+import { buildBranchContext } from "@oh-my-pi/pi-coding-agent/session/session-context";
 import type { SessionEntry } from "@oh-my-pi/pi-coding-agent/session/session-entries";
 
 import { parseHeadlessArgs } from "../plugins/switch-until/src/args.ts";
@@ -350,6 +351,7 @@ function hostFixture(
       return host.streaming;
     },
     isSessionTransitioning: false,
+    buildDisplaySessionContext: (model: Model) => buildBranchContext(branch, { model }),
     agent: {
       subscribe(observer: (event: AgentEvent) => void) {
         observers.add(observer);
@@ -493,6 +495,9 @@ function hostFixture(
       blocked = false;
       for (const hook of preflight) await hook(new AbortController().signal);
       if (blocked) return undefined;
+      if (host.model.contextWindow && host.tokens > host.model.contextWindow) {
+        throw new Error(`Request would overflow ${formatModelStringWithRouting(host.model)}`);
+      }
       const selector = formatModelStringWithRouting(host.model);
       requests.push(selector);
       return selector;
@@ -526,14 +531,28 @@ describe("registered switch-until lifecycle", () => {
     expect(f.swaps).toHaveLength(1);
   });
 
-  test("refuses an oversized model after a no-op compaction and surfaces a restore compaction failure", async () => {
-    const starting = hostFixture();
-    starting.host.tokens = 1_100;
-    await starting.command(startCommand);
-    expect(starting.compactions).toHaveLength(1);
-    expect(starting.swaps).toEqual([]);
-    expect(starting.notices.at(-1)).toContain("still exceeds");
+  test("applies a smaller model without waiting for setup compaction", async () => {
+    const f = hostFixture({ model: temporaryModel, selected: mainModel });
+    f.host.tokens = 150;
+    const compacting = Promise.withResolvers<void>();
+    const compacted = Promise.withResolvers<void>();
+    f.host.compact = () => {
+      compacting.resolve();
+      return compacted.promise;
+    };
 
+    const setup = f.command(startCommand);
+    try {
+      await Promise.race([setup, compacting.promise]);
+      expect(f.host.model).toBe(mainModel);
+      expect(f.compactions).toEqual([]);
+    } finally {
+      compacted.resolve();
+      await setup;
+    }
+  });
+
+  test("leaves the temporary model active when restore compaction fails or still exceeds the window", async () => {
     const restoring = hostFixture();
     await restoring.command(startCommand);
     restoring.host.tokens = 150;
@@ -566,9 +585,9 @@ describe("registered switch-until lifecycle", () => {
     const firstTurn = f.recordTurn("", { tool: true, observed: false });
     const nextRequest = f.requestModel();
     settingsLoaded.resolve();
-    await compacting.promise;
-    expect(f.compactions).toHaveLength(1);
-    expect(f.compactions[0]?.suppressContinuation).toBe(false);
+    await Promise.race([nextRequest, compacting.promise]);
+    expect(f.requests).toEqual(["openrouter/test/temporary"]);
+    expect(f.compactions[0]).toMatchObject({ readerModel: mainModel, suppressContinuation: false });
     f.host.tokens = 50;
     f.host.streaming = false;
     compacted.resolve();
@@ -593,6 +612,34 @@ describe("registered switch-until lifecycle", () => {
     await f.command("cancel");
     expect(f.notices.at(-1)).toContain("Compaction refused");
     expect(await f.requestModel()).toBeUndefined();
+  });
+
+  test("keeps the tool loop from restoring into oversized history hidden by native compaction", async () => {
+    const nativeModel = { ...temporaryModel, provider: "openai", api: "openai-responses" } satisfies Model;
+    const f = hostFixture({ selected: nativeModel, maxTurns: 1 });
+    await f.command(startCommand);
+    const history = userEntry("history", "Earlier conversation. ".repeat(70));
+    const kept = userEntry("kept", "Recent prompt");
+    f.branch.push(history, kept, {
+      type: "compaction",
+      id: "remote-compaction",
+      parentId: kept.id,
+      timestamp: "",
+      summary: "Provider-native compaction",
+      firstKeptEntryId: kept.id,
+      tokensBefore: 250,
+      preserveData: { openaiRemoteCompaction: { provider: nativeModel.provider, replacementHistory: [] } },
+    });
+    f.host.streaming = true;
+    f.host.compact = async () => {
+      throw new Error("Portable compaction unavailable");
+    };
+
+    await f.emit("turn_end", f.recordTurn("", { tool: true }));
+
+    expect(f.host.model).toBe(nativeModel);
+    expect(await f.requestModel()).toBeUndefined();
+    expect(f.notices.at(-1)).toContain("Portable compaction unavailable");
   });
 
   test("rejudges newer qualifying evidence before restoring on a stale positive", async () => {

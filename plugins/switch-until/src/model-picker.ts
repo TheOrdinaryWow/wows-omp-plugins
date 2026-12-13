@@ -103,7 +103,7 @@ export function modelPickerView(options: ModelPickerOptions): UiNode {
     mono: true,
     mark: { text: model.provider, icon: `provider:${model.provider}` },
     ...(model.contextWindow ? { facts: { context: formatTokens(model.contextWindow) } } : {}),
-    ...(overContext(model) ? { badges: [{ text: "compacts first", tone: "warning" as const }] } : {}),
+    ...(overContext(model) ? { badges: [{ text: "needs compaction", tone: "warning" as const }] } : {}),
   }));
 
   const rows: Record<string, TspText> = {};
@@ -112,7 +112,7 @@ export function modelPickerView(options: ModelPickerOptions): UiNode {
     const line: TspSpan[] = [span(id.padEnd(labelWidth))];
     if (id === currentId) line.push(span("current  ", "success"));
     if (facts) line.push(span(facts, "dim"));
-    if (overContext(model)) line.push(span(" · compacts first", "warning"));
+    if (overContext(model)) line.push(span(" · needs compaction", "warning"));
     rows[id] = line;
   }
 
