@@ -56,18 +56,9 @@ export function resultFiles(report: ConsoleReport): string[] {
 
 export const LITERAL_GROUP = "Literal matches (unranked)";
 
-export function coverageWarning(report: FindToolDetails | ConsoleReport): string | undefined {
-  if (report.coverage === "unavailable")
-    return `Find unavailable: nothing was judged (${report.stats.failed} of ${countLabel(report.stats.requests, "judge request")} failed). ${
-      report.lexicalFallback?.length
-        ? "The literal matches shown are unranked and are not ranked evidence; this is not evidence of absence."
-        : "This is not evidence of absence; try grep."
-    }`;
-  if (report.coverage !== "partial") return undefined;
-
-  const { failed, requests, failures } = report.stats;
+function deadlineReasons(report: FindToolDetails | ConsoleReport): string[] {
   const reasons: string[] = [];
-  if (failures.some((failure) => failure.startsWith("lexical scan:")))
+  if (report.stats.failures.some((failure) => failure.startsWith("lexical scan:")))
     reasons.push("The lexical scan was incomplete because its time budget ran out.");
   if (report.timeout) {
     const { verified, passages } = report.timeout;
@@ -77,6 +68,22 @@ export function coverageWarning(report: FindToolDetails | ConsoleReport): string
         : `The search deadline expired after verifying ${verified} of ${countLabel(passages, "passage")}.`,
     );
   }
+  return reasons;
+}
+
+export function coverageWarning(report: FindToolDetails | ConsoleReport): string | undefined {
+  const { failed, requests } = report.stats;
+  if (report.coverage === "unavailable")
+    return [
+      `Find unavailable: nothing was judged (${failed} of ${countLabel(requests, "judge request")} failed).`,
+      ...deadlineReasons(report),
+      report.lexicalFallback?.length
+        ? "The literal matches shown are unranked and are not ranked evidence; this is not evidence of absence."
+        : "This is not evidence of absence; try grep.",
+    ].join(" ");
+  if (report.coverage !== "partial") return undefined;
+
+  const reasons = deadlineReasons(report);
   if (failed > 0) reasons.push(`${failed} of ${countLabel(requests, "judge request")} failed.`);
   if (!reasons.length && "cache" in report && report.hits.some((hit) => hit.refineFailed))
     return "Partial refinement: some passages retain verified window ranges. See the reported refinement failures; this is not negative evidence.";

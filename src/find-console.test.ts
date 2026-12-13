@@ -670,6 +670,21 @@ describe("headless ranked digest", () => {
     expect(message).toContain("Literal matches (unranked)");
   });
 
+  test("an unavailable search still says the deadline cut verification short", () => {
+    const result = report({
+      coverage: "unavailable",
+      timeout: { verified: 0, passages: 3 },
+      hits: [],
+      lexicalFallback: [{ rel: "src/file.ts", line: 1, snippet: "implementation" }],
+    });
+    result.stats.requests = 2;
+    result.stats.failed = 2;
+    const message = coverageWarning(result);
+    expect(message).toContain("2 of 2 judge requests failed");
+    expect(message).toContain("deadline expired after verifying 0 of 3 passages");
+    expect(message).toContain("literal matches shown are unranked");
+  });
+
   test("numeric labels use singular nouns only for a single item", () => {
     const single = report({
       coverage: "partial",
