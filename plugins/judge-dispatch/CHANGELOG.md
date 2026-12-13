@@ -18,6 +18,14 @@
 * Recognize both live task-agent roster formats without treating unknown policy as an empty list.
 * Preserve workflow-owned reviewer roles, approved Prometheus execution routes, and read-only agent capabilities when judging task calls.
 
+## [0.9.10](https://github.com/TheOrdinaryWow/wows-omp-plugins/compare/judge-dispatch@0.9.9...judge-dispatch@0.9.10) (2026-12-13)
+
+
+### Bug Fixes
+
+* **judge-dispatch:** never step into or out of persistent thinking and honor per-model effort ceilings ([c45bcf3](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/c45bcf3cf35a0c4331fc706d34ccd57c7d8ab8ec))
+* raise supported OMP floor to 19.6.0 ([a881be5](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/a881be56fa7b53fc59c0dbbb732aa07b61a12c77))
+
 ## [0.9.9](https://github.com/TheOrdinaryWow/wows-omp-plugins/compare/judge-dispatch@0.9.8...judge-dispatch@0.9.9) (2026-12-11)
 
 

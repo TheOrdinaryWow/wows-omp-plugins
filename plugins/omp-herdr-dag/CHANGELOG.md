@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.9](https://github.com/TheOrdinaryWow/wows-omp-plugins/compare/omp-herdr-dag@0.7.8...omp-herdr-dag@0.7.9) (2026-12-13)
+
+
+### Bug Fixes
+
+* raise supported OMP floor to 19.6.0 ([a881be5](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/a881be56fa7b53fc59c0dbbb732aa07b61a12c77))
+
 ## [0.7.8](https://github.com/TheOrdinaryWow/wows-omp-plugins/compare/omp-herdr-dag@0.7.7...omp-herdr-dag@0.7.8) (2026-12-11)
 
 

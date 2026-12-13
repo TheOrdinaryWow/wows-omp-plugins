@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.3.0](https://github.com/TheOrdinaryWow/wows-omp-plugins/compare/switch-until@0.2.6...switch-until@0.3.0) (2026-12-13)
+
+
+### Features
+
+* **switch-until:** switch models immediately and leave compaction to the next prompt ([1694e22](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/1694e2266500ace3227cd55f882dd9dd6cc54cbb))
+
+
+### Bug Fixes
+
+* raise supported OMP floor to 19.6.0 ([a881be5](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/a881be56fa7b53fc59c0dbbb732aa07b61a12c77))
+
 ## [0.2.6](https://github.com/TheOrdinaryWow/wows-omp-plugins/compare/switch-until@0.2.5...switch-until@0.2.6) (2026-12-11)
 
 
