@@ -119,21 +119,25 @@ async function scenario(name: string, root: string): Promise<void> {
   let tools = new Map<string, RegisteredTool>();
   let bus = new EventBus();
   let mode = true;
+  let precise = false;
+  let goalStatus: "active" | "paused" | undefined;
+  let vibe = false;
   let reference: string | undefined;
   let nativePlanPath = "local://PLAN.md";
   let sequence = 0;
   let confirmations = 0;
   let confirmAnswer = true as boolean;
   const confirmTitles: string[] = [];
-  const decisions: Array<{ title: string; options: Array<{ label: string; description: string }> }> = [];
+  const decisions: Array<{ title: string; options: Array<{ label: string; description: string }>; approval?: boolean }> = [];
   let sessionId = "integrity-session";
   const notices: string[] = [];
+  const warnings: string[] = [];
   const menuRenders: string[] = [];
   /** Each console view the factory built; once the console settles its nodes must be disposed. */
   const menuNodes: UiNode[] = [];
   /** The key the next console receives, as the terminal reports it. */
   let menuKey: { id: string; text?: string } = { id: "escape" };
-  const selections: Array<{ title: string; options: string[] }> = [];
+  const selections: Array<{ title: string; options: string[]; approval?: boolean }> = [];
   let pickOption = (options: string[]): string | undefined => options[0];
   const inputAnswers: Array<string | undefined> = [];
   let interactive = true;
@@ -216,6 +220,9 @@ async function scenario(name: string, root: string): Promise<void> {
       todoPhases = next;
     },
     getPlanModeState: () => ({ enabled: mode, planFilePath: nativePlanPath }),
+    getPreciseModeState: () => (precise ? { enabled: true } : undefined),
+    getGoalModeState: () => (goalStatus ? { enabled: goalStatus === "active", goal: { status: goalStatus } } : undefined),
+    getVibeModeState: () => (vibe ? { enabled: true } : undefined),
     getPlanReferencePath: () => reference,
     setPlanReferencePath: (path: string) => {
       reference = path;
@@ -255,19 +262,20 @@ async function scenario(name: string, root: string): Promise<void> {
     getSystemPrompt: () => [],
     ui: {
       setWidget: () => {},
-      notify(message: string) {
+      notify(message: string, type: string) {
         notices.push(message);
+        if (type === "warning") warnings.push(message);
       },
-      select: async (title: string, options: Array<string | { label: string }>) => {
+      select: async (title: string, options: Array<string | { label: string }>, dialog?: { approval?: boolean }) => {
         const labels = options.map((option) => (typeof option === "string" ? option : option.label));
         // Decision dialogs: accept first, decline second; confirmAnswer picks between them.
         if (options.some((option) => typeof option !== "string")) {
           confirmations += 1;
           confirmTitles.push(title.split("\n")[0] ?? "");
-          decisions.push({ title, options: options as Array<{ label: string; description: string }> });
+          decisions.push({ title, options: options as Array<{ label: string; description: string }>, approval: dialog?.approval });
           return confirmAnswer ? labels[0] : labels[1];
         }
-        selections.push({ title, options: labels });
+        selections.push({ title, options: labels, approval: dialog?.approval });
         return pickOption(labels);
       },
       input: async () => inputAnswers.shift(),
@@ -444,6 +452,33 @@ async function scenario(name: string, root: string): Promise<void> {
     assert.deepEqual(stateEntries(), []);
     cfgPlanEnabled.override(settings, true);
     assert.deepEqual(await hook("input", { text: "/prometheus draft the rollout", source: "user" }), { text: "/plan draft the rollout" });
+    return;
+  }
+  if (name === "planning-mode-conflicts") {
+    mode = false;
+    const prometheus = commands.get("prometheus");
+    assert(prometheus);
+    const before = entries.slice();
+    for (const conflict of ["precise", "goal-active", "goal-paused", "vibe"] as const) {
+      precise = conflict === "precise";
+      goalStatus = conflict === "goal-active" ? "active" : conflict === "goal-paused" ? "paused" : undefined;
+      vibe = conflict === "vibe";
+      const expected = goalStatus
+        ? "Exit goal mode (/goal drop) before starting Prometheus."
+        : `Exit ${conflict} mode (/${conflict}) before starting Prometheus.`;
+      let beforeNotices = notices.length;
+      assert.deepEqual(await hook("input", { text: "/prometheus draft the rollout", source: "interactive" }), { handled: true });
+      assert.deepEqual(entries, before);
+      assert.deepEqual(notices.slice(beforeNotices), [expected]);
+      beforeNotices = notices.length;
+      await prometheus("draft the rollout", ctx);
+      assert.deepEqual(entries, before);
+      assert.deepEqual(notices.slice(beforeNotices), [expected]);
+    }
+    vibe = false;
+    assert.deepEqual(await hook("input", { text: "/prometheus draft the rollout", source: "interactive" }), {
+      text: "/plan draft the rollout",
+    });
     return;
   }
   if (name === "plan-opt-in") {
@@ -837,6 +872,29 @@ async function scenario(name: string, root: string): Promise<void> {
     install();
     await hook("session_start");
   };
+  if (name === "precise-during-atlas") {
+    const inactive = {
+      plan: { status: "inactive" },
+      precise: { status: "inactive" },
+      goal: { status: "inactive" },
+      vibe: { status: "inactive" },
+      loop: { status: "inactive" },
+    } as const;
+    const active = { ...inactive, precise: { status: "active" } } as const;
+    const before = warnings.length;
+    precise = true;
+    await hook("mode_changed", { previous: inactive, state: active });
+    const looping = { ...active, loop: { status: "active" } };
+    await hook("mode_changed", { previous: active, state: looping });
+    assert.equal(live.getPreciseModeState()?.enabled, true);
+    precise = false;
+    await hook("mode_changed", { previous: looping, state: inactive });
+    const added = warnings.slice(before);
+    assert.equal(added.length, 1);
+    assert.match(added[0] ?? "", /Precise mode conflicts with Atlas.*stop handling.*forbid commits.*\/precise/);
+    ok(await call({ action: "status" }));
+    return;
+  }
   if (name === "atlas-bash-legacy-execution") {
     await resumeLegacySession();
     assert(!activeTools.includes("bash"));
@@ -2144,6 +2202,28 @@ async function scenario(name: string, root: string): Promise<void> {
     // Enter in a session that already has a conversation asks where to run, then starts on its own.
     entries.push({ type: "message", message: { role: "user", content: "earlier question" } });
     menuKey = { id: "enter" };
+    const refusal = "Exit precise mode (/precise) before entering Atlas.";
+    const expectRefusal = async (run: () => Promise<unknown>) => {
+      const before = entries.slice();
+      const beforeNotices = notices.length;
+      const originalSession = sessionId;
+      const originalReference = reference;
+      await run();
+      assert.deepEqual(entries, before);
+      assert.deepEqual(notices.slice(beforeNotices), [refusal]);
+      assert.equal(sessionId, originalSession);
+      assert.equal(reference, originalReference);
+      refused(await call({ action: "status" }));
+    };
+    const atlas = commands.get("atlas");
+    assert(atlas);
+    precise = true;
+    await expectRefusal(() => atlas(work.id, ctx));
+    await expectRefusal(() => hook("input", { text: `/atlas ${work.id}`, source: "interactive" }));
+    await expectRefusal(() => atlas("", ctx));
+    assert.equal(selections.length, 0);
+    assert.equal(kickoffs().length, 0);
+    precise = false;
     await commands.get("atlas")?.("", ctx);
     assert.deepEqual(selections.at(-1)?.options, ["Start in a new session", "Start in this session", "Cancel"]);
     assert.match(sessionId, /^fresh-/);
@@ -2167,6 +2247,10 @@ async function scenario(name: string, root: string): Promise<void> {
     await writeSession("older-worker", 1_000_000);
     await writeSession("newer-worker", 2_000_000);
     menuKey = { id: "shift+r", text: "R" };
+    precise = true;
+    await expectRefusal(() => atlas(`resume ${work.id}`, ctx));
+    await expectRefusal(() => atlas("", ctx));
+    precise = false;
     await commands.get("atlas")?.("", ctx);
     const choices = selections.at(-1)?.options ?? [];
     assert.equal(choices.length, 2);
@@ -4301,6 +4385,7 @@ async function scenario(name: string, root: string): Promise<void> {
     ok(recorded);
     assert.equal(confirmations, 2);
     assert.match(confirmTitles.at(-1) ?? "", /Amend the acceptance of T1/);
+    assert.equal(decisions.at(-1)?.approval, true);
     // The dialog names the consequence of each answer and keeps the full proposal behind a details option.
     assert.deepEqual(
       decisions.at(-1)?.options.map((option) => option.label),
@@ -4456,6 +4541,7 @@ async function scenario(name: string, root: string): Promise<void> {
     assert(status.details?.ledger?.gates.every((item) => item.status === "done"));
     ok(await call({ reason: "verified completion" }, "atlas_release"));
     assert.equal(confirmations, 1);
+    assert.equal(decisions.at(-1)?.approval, true);
     return;
   }
   if (name === "resume-default-reference") {
@@ -4541,6 +4627,8 @@ if (process.env[CHILD_ENV]) {
       "atlas-model-role",
       "plain-plan-approval",
       "plan-mode-disabled",
+      "planning-mode-conflicts",
+      "precise-during-atlas",
       "plan-opt-in",
       "exit-live-child",
       "shutdown-live-child",

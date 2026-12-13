@@ -433,6 +433,26 @@ export default function prometheus(pi: ExtensionAPI): void {
     });
   };
 
+  const planningModeConflict = (ctx: ExtensionContext, live: AgentSession): boolean => {
+    const goal = live.getGoalModeState();
+    const mode = live.getPreciseModeState()?.enabled
+      ? "precise mode (/precise)"
+      : goal?.enabled || goal?.goal.status === "paused"
+        ? "goal mode (/goal drop)"
+        : live.getVibeModeState()?.enabled
+          ? "vibe mode (/vibe)"
+          : undefined;
+    if (!mode) return false;
+    commandNotice(ctx, `Exit ${mode} before starting Prometheus.`, "warning");
+    return true;
+  };
+
+  const preciseBlocksAtlas = (ctx: ExtensionContext, live: AgentSession | undefined): boolean => {
+    if (!live?.getPreciseModeState()?.enabled) return false;
+    commandNotice(ctx, "Exit precise mode (/precise) before entering Atlas.", "warning");
+    return true;
+  };
+
   const tierBlockReason = (ctx: ExtensionContext, tasks: ParsedPlan["items"]): Promise<string | undefined> => {
     const sessionId = ctx.sessionManager.getSessionId();
     let judge = tierJudges.get(sessionId);
@@ -1239,6 +1259,7 @@ export default function prometheus(pi: ExtensionAPI): void {
       await enterPlan(ctx, command.selector, true);
       return;
     }
+    if (command.kind === "resume" && preciseBlocksAtlas(ctx, live)) return;
     let store: AtlasStore;
     try {
       store = storeFor(ctx);
@@ -1469,7 +1490,7 @@ export default function prometheus(pi: ExtensionAPI): void {
       commandNotice(ctx, "Atlas requires the registered main session.", "error");
       return;
     }
-    if (planningBlocks(ctx)) return;
+    if (preciseBlocksAtlas(ctx, live) || planningBlocks(ctx)) return;
     const activation = {};
     const record = recordFor(ctx.sessionManager.getSessionId());
     record.phase = "executing";
@@ -1605,6 +1626,7 @@ export default function prometheus(pi: ExtensionAPI): void {
     target: AtlasPlanDetail,
     kind: "start" | "resume" | "delete" | "rename",
   ): Promise<{ done: boolean; message?: string }> => {
+    if ((kind === "start" || kind === "resume") && preciseBlocksAtlas(ctx, mainSession(ctx))) return { done: true };
     try {
       if (kind === "start") {
         if (await startPlan(ctx, target)) return { done: true };
@@ -2036,6 +2058,7 @@ export default function prometheus(pi: ExtensionAPI): void {
       await release(ctx, "/prometheus", "planning");
       return planModeActive ? { text: "/plan" } : { handled: true };
     }
+    if (planningModeConflict(ctx, live)) return { handled: true };
     if (planModeDisabled(live)) {
       notify(ctx, PLAN_MODE_DISABLED, "error");
       return { handled: true };
@@ -2065,6 +2088,7 @@ export default function prometheus(pi: ExtensionAPI): void {
       await release(ctx, "/prometheus", "planning");
       return;
     }
+    if (planningModeConflict(ctx, live)) return;
     if (planModeDisabled(live)) {
       commandNotice(ctx, PLAN_MODE_DISABLED, "error");
       return;
@@ -3246,6 +3270,13 @@ export default function prometheus(pi: ExtensionAPI): void {
     if (!live) return;
     const record = records.get(ctx.sessionManager.getSessionId()) ?? rehydrate(ctx);
     if (record?.phase === "executing") {
+      if (event.previous.precise.status === "inactive" && event.state.precise.status === "active") {
+        notify(
+          ctx,
+          "Precise mode conflicts with Atlas: its automatic continuations pre-empt Atlas's stop handling and forbid commits. Run /precise to turn it off.",
+          "warning",
+        );
+      }
       if (pi.getActiveTools().includes("bash")) await syncTools(ctx);
       return;
     }

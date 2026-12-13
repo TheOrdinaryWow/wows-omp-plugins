@@ -74,6 +74,9 @@ async function scenario(name: string, root: string): Promise<void> {
     settings: Settings.isolated(),
     sessionManager,
     getPlanModeState: () => ({ enabled: false }),
+    getPreciseModeState: () => undefined,
+    getGoalModeState: () => undefined,
+    getVibeModeState: () => undefined,
     getPlanReferencePath: () => reference,
     setPlanReferencePath: (next: string) => {
       reference = next;

@@ -17,7 +17,7 @@ import {
 } from "../plugins/omo-prometheus/src/decision-dialog.ts";
 
 type Call =
-  | { kind: "select"; title: string; labels: string[]; initialIndex?: number; timeout?: number }
+  | { kind: "select"; title: string; labels: string[]; initialIndex?: number; approval?: boolean; timeout?: number }
   | { kind: "editor"; title: string; text?: string };
 
 /** The scripted answer for a dialog that runs out its timeout. */
@@ -30,13 +30,14 @@ function scripted(answers: Array<string | undefined | typeof TIMEOUT>) {
     select: async (
       title: string,
       options: Array<string | { label: string }>,
-      dialog?: { initialIndex?: number; timeout?: number; onTimeout?: () => void },
+      dialog?: { initialIndex?: number; approval?: boolean; timeout?: number; onTimeout?: () => void },
     ) => {
       calls.push({
         kind: "select",
         title,
         labels: options.map((option) => (typeof option === "string" ? option : option.label)),
         initialIndex: dialog?.initialIndex,
+        approval: dialog?.approval,
         ...(dialog?.timeout === undefined ? {} : { timeout: dialog.timeout }),
       });
       const answer = answers.shift();
@@ -81,7 +82,7 @@ describe("Atlas decision dialogs", () => {
     for (const [decision, index] of cases) {
       const { ui, calls } = scripted([undefined]);
       await decide(ui, decision);
-      expect(calls[0]).toMatchObject({ kind: "select", initialIndex: index });
+      expect(calls[0]).toMatchObject({ kind: "select", initialIndex: index, approval: true });
     }
   });
 
@@ -128,6 +129,7 @@ describe("Atlas decision dialogs", () => {
       kind: "select",
       labels: [limit, "Redo X18 with another design", "Keep repairing X18", "Keep X18 blocked", REVIEW_DETAILS.label],
       initialIndex: 3,
+      approval: true,
     });
     expect(calls[0]).not.toHaveProperty("timeout");
     expect(calls[0]?.title).toContain("Known limitation: released when the hello completes or fails; a half-closed peer keeps 241 bytes");
@@ -146,6 +148,7 @@ describe("Atlas decision dialogs", () => {
     expect(gate.calls[0]).toMatchObject({
       labels: ["Accept the remaining finding as a known limitation of F2", "Keep repairing F2", "Keep F2 blocked", REVIEW_DETAILS.label],
       initialIndex: 2,
+      approval: true,
       timeout: 60_000,
     });
   });

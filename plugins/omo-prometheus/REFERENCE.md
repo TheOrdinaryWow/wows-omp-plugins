@@ -4,6 +4,10 @@ English | [简体中文](REFERENCE.zh.md)
 
 ## Planning handoff
 
+`/prometheus` checks the main session before activating. If precise mode, vibe mode, or an active or paused goal blocks native plan mode, it names the command to exit the conflicting mode and writes no planning state.
+
+Precise mode also blocks starting or resuming Atlas through `/atlas <plan>`, `/atlas start`, `/atlas resume`, or Atlas Dispatch. Atlas leaves the session and its execution state untouched when it refuses. Turning on precise mode during Atlas execution shows one warning when the mode activates. Precise mode's automatic continuations pre-empt Atlas's stop handling and forbid commits. Use `/precise` to turn it off.
+
 In an ordinary `/plan` session the planner calls `prometheus_activate` for a request it judges complex. The tool takes no arguments and shows a two-option dialog itself (standard planning, Prometheus); only the user picking Prometheus there switches the session. Keeping standard planning, or dismissing the dialog, ends the offer for that plan-mode episode. Without a dialog the tool refuses.
 
 Prometheus planning and Atlas execution both run without `bash`. To submit `local://<slug>-plan.md` for native approval, call the `propose` tool with `title` set to the slug. The plugin restores the original `bash` selection when you leave the workflow.
@@ -288,6 +292,8 @@ The plan's `Delivery:` line governs execution, and children always do the pushes
 | SDK, `--no-ui`, print | No dialogs; use the subcommands. Deleting needs `--yes`. `/atlas resume` works only from the one session that executed the plan; otherwise it names the sessions to open. |
 
 In the TUI, `/plan` opens native Plan Mode and `propose` opens the approval overlay. Tern renders the same approval flow as native UI. Plain RPC supports Atlas execution and its extension dialogs, but `/plan` is TUI-only and plain RPC has no native plan approval. ACP clients enter Plan Mode via the session mode. When the client supports form elicitation, the host asks whether to approve or refine the plan. Without that capability, ACP auto-approves the proposal.
+
+The plugin marks consent selects with `approval: true`: Atlas decisions such as release, amendment, retry, early exit and deletion. Choices between two ways to proceed, such as the Prometheus opt-in, the review-limit prompt and the Atlas start location, stay ordinary selects. The host forwards the marker to RPC clients for presentation. The selected answer determines authorization as before.
 
 In Tern, Atlas Dispatch and the plan view open as native sheets over the conversation and the progress widget shows a native progress bar. Clicks select, double-clicks open, and the tabs, buttons and keys all work. Atlas and Prometheus tool calls appear as native cards. An `atlas_ledger` card shows the changed row and plan progress. Expanded, it adds that row's acceptance, evidence, time limit and retry state and the rows that can start next. A refused `atlas_release` names its reason and the unfinished rows or untriaged findings. The folded "Model text" section of an expanded card shows the model's receipt with formatted tables, indented JSON and aligned `Label: value` fields.
 

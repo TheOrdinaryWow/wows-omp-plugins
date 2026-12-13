@@ -49,7 +49,9 @@ async function prompt(ui: DecisionUI, decision: Decision, timeoutMs?: number): P
     const choice = await ui.select(
       title,
       options,
-      timeoutMs === undefined ? { initialIndex } : { initialIndex, timeout: timeoutMs, onTimeout: () => (timedOut = true) },
+      timeoutMs === undefined
+        ? { initialIndex, approval: true }
+        : { initialIndex, approval: true, timeout: timeoutMs, onTimeout: () => (timedOut = true) },
     );
     if (timedOut) return "timeout";
     if (choice !== REVIEW_DETAILS.label || decision.details === undefined) return choice === decision.accept.label;
@@ -359,7 +361,9 @@ export async function resolveDiverging(
     const choice = await ui.select(
       title,
       options,
-      timeoutMs === undefined ? { initialIndex } : { initialIndex, timeout: timeoutMs, onTimeout: () => (timedOut = true) },
+      timeoutMs === undefined
+        ? { initialIndex, approval: true }
+        : { initialIndex, approval: true, timeout: timeoutMs, onTimeout: () => (timedOut = true) },
     );
     if (timedOut) return "timeout";
     if (choice !== REVIEW_DETAILS.label) return resolutions.find((option) => option.label === choice)?.resolution;
