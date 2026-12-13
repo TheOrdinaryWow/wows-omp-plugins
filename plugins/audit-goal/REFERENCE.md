@@ -4,6 +4,7 @@ English | [简体中文](REFERENCE.zh.md)
 
 ## How the loop runs
 
+- Exit precise mode with `/precise` before starting `/audit`. If precise mode is active, `/audit` refuses without creating a goal or ledger.
 - The plugin injects the audit protocol as a hidden message at start. During an active audit, it injects the protocol and current round ledger again after compaction or a context clear (`/clear` or RPC `clear_context`).
 - It enables the `goal` and `audit_round` tools for the loop and disables the ones it enabled once the goal completes or is dropped. It checks again before every turn, so a host that restores an older tool list (RPC goal handling does when a goal ends) cannot bring them back after the audit.
 - The model cannot complete the goal through `goal({op:"complete"})`, including through a nested device call, until `audit_round` has recorded a valid conclusion.

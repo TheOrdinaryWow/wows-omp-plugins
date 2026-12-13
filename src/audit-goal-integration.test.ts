@@ -105,6 +105,7 @@ function harness(seed: unknown, uiChoice?: string | null, select?: () => Promise
   const goalMode = { enabled: true, mode: "active", goal };
   let goalHeld = true;
   let goalStartTools: string[] | undefined;
+  let precise = false;
   const session = {
     sessionManager,
     settings: {},
@@ -113,6 +114,7 @@ function harness(seed: unknown, uiChoice?: string | null, select?: () => Promise
     getGoalModeState: () => (goalHeld ? goalMode : undefined),
     getPlanModeState: () => undefined,
     getVibeModeState: () => undefined,
+    getPreciseModeState: () => (precise ? { enabled: true } : undefined),
     goalRuntime: {
       // What the RPC goal controller snapshots, and later restores, when a goal it did not create starts.
       createGoal: async ({ objective }: { objective: string }) => {
@@ -203,6 +205,9 @@ function harness(seed: unknown, uiChoice?: string | null, select?: () => Promise
     goalStartTools: () => goalStartTools,
     clearGoal: () => {
       goalHeld = false;
+    },
+    enablePrecise: () => {
+      precise = true;
     },
     failNextPersist: () => {
       failNextPersist = true;
@@ -500,6 +505,18 @@ describe("registered audit_round and goal hooks", () => {
     const runtime = harness(initial(), null);
     await runtime.command("   ");
     expect(runtime.messages).toEqual([expect.objectContaining({ content: "Usage: /audit <audit-target>", display: true })]);
+  });
+
+  test("/audit refuses to start or save a ledger while precise mode is active", async () => {
+    const runtime = harness(undefined, null);
+    runtime.clearGoal();
+    runtime.enablePrecise();
+
+    await runtime.command("checkout restart path");
+
+    expect(runtime.messages).toEqual([expect.objectContaining({ content: "Exit precise mode before starting /audit.", display: true })]);
+    expect(runtime.goalStartTools()).toBeUndefined();
+    expect(runtime.branch).toEqual([]);
   });
 
   test("/audit starts its goal before enabling the loop tools, so the host's goal-start snapshot excludes them", async () => {

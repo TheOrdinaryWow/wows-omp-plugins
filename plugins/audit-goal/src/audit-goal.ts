@@ -406,6 +406,10 @@ export default function auditGoal(pi: ExtensionAPI): void {
       commandNotice(ctx, "Exit vibe mode before starting /audit.", "warning");
       return;
     }
+    if (session.getPreciseModeState()?.enabled) {
+      commandNotice(ctx, "Exit precise mode before starting /audit.", "warning");
+      return;
+    }
     const existing = session.getGoalModeState()?.goal;
     if (existing && existing.status !== "complete" && existing.status !== "dropped") {
       commandNotice(ctx, "This session already has a goal. Finish it or run /goal drop before starting /audit.", "warning");
