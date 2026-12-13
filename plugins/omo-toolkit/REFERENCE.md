@@ -162,6 +162,6 @@ The tool requires write approval because `record` changes repository metadata.
 
 `message_end` arms the hint only for an assistant result with `stopReason: "error"` and `stopDetails.type` of `refusal` or `sensitive`. A new refusal replaces an earlier pending one. A later non-refusal assistant result, new interactive or RPC input, session switch, or shutdown clears it.
 
-The fallback-applied event must match the refusing provider and model, the current primary target model, and an `architect` entry in the live active task roster. Thinking-suffix normalization uses the host helper. `reason` is optional display context, not a classifier or a trusted instruction source.
+The fallback-applied event must match the refusing provider and model, the current primary target model, and an `architect` entry in the live active task roster. Model matching checks the literal selector first, then uses the host helper to recognize thinking suffixes, including `:auto`, `:max`, and `:persistent`. `reason` is optional display context, not a classifier or a trusted instruction source.
 
 The `context` hook consumes the hint once, on the matching target request. It adds one plugin-authored developer message (`attribution: "agent"`) to that request's message copy only. Fallback-success events never re-arm it. There is no permanent fallback mode, no per-input reminder, no automatic `architect` dispatch, no model-role change, and no safety-boundary override.

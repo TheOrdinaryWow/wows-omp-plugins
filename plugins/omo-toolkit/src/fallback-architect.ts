@@ -6,7 +6,7 @@
  * OMP adaptation: typed refusal correlation and a single safe hint; no refusal-evasion instructions.
  */
 import type { ExtensionAPI, ExtensionContext } from "@oh-my-pi/pi-coding-agent";
-import { splitThinkingSuffix } from "@oh-my-pi/pi-coding-agent/config/model-selector";
+import { MAX_THINKING_SUFFIX_OPTIONS, splitThinkingSuffix } from "@oh-my-pi/pi-coding-agent/config/model-selector";
 
 import { parseListedAgents } from "#src/selection-protocol.ts";
 import type { ToolkitSettingsReader } from "#src/settings.ts";
@@ -18,6 +18,10 @@ interface FallbackState {
   refusing?: string;
   target?: string;
   role?: string;
+}
+
+function matchesModel(selector: string, model: string): boolean {
+  return selector === model || splitThinkingSuffix(selector, -1, MAX_THINKING_SUFFIX_OPTIONS).base === model;
 }
 
 export function registerFallbackArchitect(pi: ExtensionAPI, settings: ToolkitSettingsReader): void {
@@ -48,13 +52,11 @@ export function registerFallbackArchitect(pi: ExtensionAPI, settings: ToolkitSet
       return;
     }
     const current = `${ctx.model.provider}/${ctx.model.id}`;
-    const source = event.from === state.refusing ? event.from : splitThinkingSuffix(event.from).base;
-    const target = event.to === current ? event.to : splitThinkingSuffix(event.to).base;
     const task = pi.getActiveTools().includes("task") ? pi.getAllTools().find((tool) => tool.name === "task") : undefined;
     if (
-      source !== state.refusing ||
-      target !== current ||
-      source === target ||
+      !matchesModel(event.from, state.refusing) ||
+      !matchesModel(event.to, current) ||
+      state.refusing === current ||
       !task ||
       !parseListedAgents(task.description).includes("architect")
     ) {
@@ -62,11 +64,11 @@ export function registerFallbackArchitect(pi: ExtensionAPI, settings: ToolkitSet
       return;
     }
     // An advisor fallback does not replace ctx.model; requiring the live primary target excludes it.
-    sessions.set(id, { target, role: event.role });
+    sessions.set(id, { target: current, role: event.role });
   });
   pi.on("retry_fallback_succeeded", (event, ctx) => {
     const state = sessions.get(ctx.sessionManager.getSessionId());
-    if (state?.target && (state.target !== splitThinkingSuffix(event.model).base || state.role !== event.role)) {
+    if (state?.target && (!matchesModel(event.model, state.target) || state.role !== event.role)) {
       sessions.delete(ctx.sessionManager.getSessionId());
     }
     // Success never rearms a hint that the automatic retry has already consumed.

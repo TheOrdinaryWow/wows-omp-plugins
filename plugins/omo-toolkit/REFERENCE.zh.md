@@ -162,6 +162,6 @@ worktree 快照（`snapshot.json`）：
 
 `message_end` 只会在 assistant 结果的 `stopReason` 为 `"error"`，且 `stopDetails.type` 为 `refusal` 或 `sensitive` 时启用提示。新的拒绝会替换之前待处理的拒绝。之后出现非拒绝的 assistant 结果、新的交互或 RPC 输入、会话切换或关闭，都会清除待处理状态。
 
-fallback-applied 事件必须匹配被拒绝的提供商和模型、当前主模型回退目标，以及实时活动 task 名单中的 `architect`。思考后缀归一化使用宿主提供的辅助函数。`reason` 只是可选的展示信息，不是分类器，也不是可信指令来源。
+fallback-applied 事件必须匹配被拒绝的提供商和模型、当前主模型回退目标，以及实时活动 task 名单中的 `architect`。匹配模型时先比较原始选择器，再用宿主的辅助函数识别思考后缀，包括 `:auto`、`:max` 和 `:persistent`。`reason` 只是可选的展示信息，不是分类器，也不是可信指令来源。
 
 `context` 钩子只在匹配的目标请求上消费一次提示。它只向该请求的消息副本添加一条由插件编写的 developer 消息（`attribution: "agent"`）。回退成功事件不会重新启用它。没有永久回退模式、没有按输入提醒、没有自动派发 `architect`、没有模型角色修改，也不会覆盖安全边界。

@@ -179,6 +179,7 @@ async function scenario(name: string, root: string): Promise<void> {
   }
   const requests: Array<{ model: string; messages: Context["messages"] }> = [];
   const events: string[] = [];
+  const suffix = name.startsWith("sdk:") ? name.slice("sdk".length) : "";
   const settings = Settings.isolated({
     "tools.approvalMode": "yolo",
     "autolearn.enabled": false,
@@ -186,7 +187,7 @@ async function scenario(name: string, root: string): Promise<void> {
     "retry.modelFallback": true,
     "retry.maxRetries": 0,
     "retry.baseDelayMs": 0,
-    "retry.fallbackChains": { default: ["toolkit-fixture/target"] },
+    "retry.fallbackChains": { default: [`toolkit-fixture/target${suffix}`] },
   });
   const { session, extensionsResult } = await createAgentSession({
     cwd: root,
@@ -297,7 +298,7 @@ if (process.env[CHILD_ENV]) {
   // bun:test cannot load in the executable child; tests intentionally cross the real SDK module boundary.
   const { describe, expect, test } = await import("bun:test");
   describe("omo-toolkit fallback architect continuity", () => {
-    for (const name of ["correlation", "rekey", "sdk", "branch"]) {
+    for (const name of ["correlation", "rekey", "sdk", "sdk:auto", "sdk:max", "sdk:persistent", "branch"]) {
       test(name, async () => {
         const root = await mkdtemp(join(tmpdir(), "toolkit-fallback-"));
         try {
