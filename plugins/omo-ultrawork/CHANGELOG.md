@@ -7,6 +7,19 @@
 - Preflight the complete mass-ulw graph and saved status before launching any child; execute one inspected dependency frontier at a time and distinguish returned reports from verified acceptance.
 - Sequence heavy review synthesis after independent review reports while leaving ultrawork mode, keywords, and commands unchanged.
 
+## [0.9.0](https://github.com/TheOrdinaryWow/wows-omp-plugins/compare/omo-ultrawork@0.8.8...omo-ultrawork@0.9.0) (2026-12-13)
+
+
+### Features
+
+* **omo-ultrawork:** add a precise setting and keep ulw-loop out of precise mode ([8ac5899](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/8ac589922848bc71bd0b320e07a743b939c35bbe))
+
+
+### Bug Fixes
+
+* **omo-ultrawork:** enable precise mode only when a keyword first arms ultrawork ([ef6a39e](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/ef6a39eef6141325a4f2a3f474d8bcf84157947e))
+* raise supported OMP floor to 19.6.0 ([a881be5](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/a881be56fa7b53fc59c0dbbb732aa07b61a12c77))
+
 ## [0.8.8](https://github.com/TheOrdinaryWow/wows-omp-plugins/compare/omo-ultrawork@0.8.7...omo-ultrawork@0.8.8) (2026-12-11)
 
 

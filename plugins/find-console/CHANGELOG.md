@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.3.7](https://github.com/TheOrdinaryWow/wows-omp-plugins/compare/find-console@0.3.6...find-console@0.3.7) (2026-12-13)
+
+
+### Bug Fixes
+
+* **find-console:** give /find the same search deadline as the built-in find tool ([bf807fe](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/bf807fe212e0551841a667a935eed9f57294050d))
+* **find-console:** report a search deadline even when every judge request failed ([749496c](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/749496c4c5dc25ac579f9c76afedafd845a5a1f9))
+* raise supported OMP floor to 19.6.0 ([a881be5](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/a881be56fa7b53fc59c0dbbb732aa07b61a12c77))
+
 ## [0.3.6](https://github.com/TheOrdinaryWow/wows-omp-plugins/compare/find-console@0.3.5...find-console@0.3.6) (2026-12-11)
 
 

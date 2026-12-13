@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.13.0](https://github.com/TheOrdinaryWow/wows-omp-plugins/compare/roadmap@0.12.1...roadmap@0.13.0) (2026-12-13)
+
+
+### Features
+
+* mark write and delete confirmations as approval prompts ([d8c8d15](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/d8c8d1549191cf7a69f39b68c2494685f25a9222))
+
+
+### Bug Fixes
+
+* raise supported OMP floor to 19.6.0 ([a881be5](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/a881be56fa7b53fc59c0dbbb732aa07b61a12c77))
+
 ## [0.12.1](https://github.com/TheOrdinaryWow/wows-omp-plugins/compare/roadmap@0.12.0...roadmap@0.12.1) (2026-12-11)
 
 

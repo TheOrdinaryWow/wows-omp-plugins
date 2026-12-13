@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.4.13](https://github.com/TheOrdinaryWow/wows-omp-plugins/compare/audit-goal@0.4.12...audit-goal@0.4.13) (2026-12-13)
+
+
+### Bug Fixes
+
+* **audit-goal:** refuse to start /audit while precise mode is on ([e25c715](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/e25c715eb8dd0124c23dca3c1578cffa4ef58f05))
+* raise supported OMP floor to 19.6.0 ([a881be5](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/a881be56fa7b53fc59c0dbbb732aa07b61a12c77))
+
 ## [0.4.12](https://github.com/TheOrdinaryWow/wows-omp-plugins/compare/audit-goal@0.4.11...audit-goal@0.4.12) (2026-12-11)
 
 
