@@ -24,6 +24,8 @@ Turning the mode off queues a hidden exit notice. Each message in persistent mod
 
 Ordinary-input instructions and pointers are returned through the host's input transform, preserving images and associating queued research with its own request. They are not sent as a steering aside to work already running. Explicit toggle commands keep their existing immediate/next-message behavior. Turning `/ulw` off does not pause or stop an explicitly active loop.
 
+The `precise` setting defaults to `false`. Set it to `true` to enter OMP precise mode when `/ulw` (or `/ultrawork`) turns on ultrawork or a keyword arms it in the main session. If the host refuses or mode control is unavailable, ultrawork continues and shows one warning per reason per session. Precise mode stays on when ultrawork turns off. Run `/precise` to exit it.
+
 While armed, the first `todo init` or `todo append` triggers one hidden reminder asking the agent to size independent work and explain its delegation choice. Compaction resets that reminder.
 
 The footer clears on exit or when you switch to a session that is not armed. Switching or shutting down does not clear an armed session's saved state.
@@ -101,6 +103,8 @@ Research-shaped QA entries use `kind:"research-source"`. Every covered report/ar
 A foreign live/paused goal blocks start/resume. Native pause, budget limit, user completion/drop, foreign id and Plan Mode pause unfinished work without taking over the other owner. Intent recovery accepts only the exact run-marked objective; a similar-looking goal is not ownership. `/audit` and the loop therefore cannot share an active driver. `/goal` user actions remain usable, but model `goal complete` is blocked while this loop's criteria are unfinished. An approved Atlas plan retains its own ledger and isolation; ordinary ultrawork uses the loop journal instead of another notepad. The plugin keeps the existing todo-result rewrite hook and adds only the necessary native-completion tool-call guard; no passive result hook is added.
 
 Final acceptance needs every current criterion, any batch gates, real-surface or source QA, and a PASS review from a separate child of this session. Failed goals retry only with `retryFailed:true`, and blocked or empty work is not success. Resume refuses a foreign driver, and only an explicit `/ulw-loop resume` rebuilds a missing or completed driver. A bare SDK session gets no continuation controller from this plugin.
+
+Exit precise mode with `/precise` before starting or resuming ulw-loop. The command and the tool's `resume` operation report `ULW_LOOP_PRECISE_MODE` before creating or resuming a native goal.
 
 If the native goal returns `budget-limited` on resume, the plugin saves the loop as paused without recording a `resumed` event. Both the slash command and tool report `ULW_LOOP_BUDGET_LIMITED`.
 

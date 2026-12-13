@@ -45,20 +45,28 @@ interface ArmingState {
 interface UltraworkSettings {
   keywordTrigger: boolean;
   keywords: string[];
+  precise: boolean;
   researchScratchDir: string;
 }
 
 const DEFAULT_SETTINGS: UltraworkSettings = {
   keywordTrigger: true,
   keywords: ["ulw", "ultrawork"],
+  precise: false,
   researchScratchDir: "",
 };
 
 function parseSettings(raw: Record<string, unknown>): UltraworkSettings {
   const keywordTrigger = raw.keywordTrigger ?? DEFAULT_SETTINGS.keywordTrigger;
   const keywords = raw.keywords ?? "ulw,ultrawork";
+  const precise = raw.precise ?? DEFAULT_SETTINGS.precise;
   const researchScratchDir = raw.researchScratchDir ?? DEFAULT_SETTINGS.researchScratchDir;
-  if (typeof keywordTrigger !== "boolean" || typeof keywords !== "string" || typeof researchScratchDir !== "string") {
+  if (
+    typeof keywordTrigger !== "boolean" ||
+    typeof keywords !== "string" ||
+    typeof precise !== "boolean" ||
+    typeof researchScratchDir !== "string"
+  ) {
     throw new Error("invalid ultrawork plugin settings");
   }
   return {
@@ -67,6 +75,7 @@ function parseSettings(raw: Record<string, unknown>): UltraworkSettings {
       .split(",")
       .map((word) => word.trim().toLowerCase())
       .filter(Boolean),
+    precise,
     researchScratchDir,
   };
 }
@@ -79,6 +88,7 @@ export default function ultrawork(pi: ExtensionAPI): void {
   const states = new Map<string, ArmingState>();
   const settings = new Map<string, Promise<UltraworkSettings>>();
   const warnedSessions = new Set<string>();
+  const preciseWarnings = new Map<string, Set<string>>();
   const publisher = new PluginStatePublisher("omo-ultrawork", (error, sessionId) => {
     if (warnedSessions.has(sessionId)) return;
     warnedSessions.add(sessionId);
@@ -113,6 +123,24 @@ export default function ultrawork(pi: ExtensionAPI): void {
       });
     settings.set(sessionId, loading);
     return loading;
+  };
+
+  const enablePrecise = async (ctx: ExtensionContext): Promise<void> => {
+    const modes = ctx.sessionModes;
+    if (modes?.getState().precise.status === "active") return;
+    const result = await modes?.set({ mode: "precise", action: "enter" });
+    if (result?.ok) return;
+
+    const reason = result?.message ?? "Session mode control is unavailable in this session.";
+    const sessionId = ctx.sessionManager.getSessionId();
+    let warned = preciseWarnings.get(sessionId);
+    if (!warned) {
+      warned = new Set<string>();
+      preciseWarnings.set(sessionId, warned);
+    }
+    if (warned.has(reason)) return;
+    warned.add(reason);
+    commandNotice(ctx, `Ultrawork could not enable precise mode: ${reason}`, "warning");
   };
 
   const status = (ctx: ExtensionContext, state: ArmingState | undefined): void => {
@@ -276,6 +304,7 @@ export default function ultrawork(pi: ExtensionAPI): void {
       }
     }
     if (state.mode || keyword) {
+      if (keyword && !embedded && configured?.precise) await enablePrecise(ctx);
       state.armed = true;
       state.rearmPending = false;
       persist(ctx, state);
@@ -325,6 +354,7 @@ export default function ultrawork(pi: ExtensionAPI): void {
       }
       // With nothing to submit now, leave the directive to the next ordinary input so its orchestrate check applies.
       if (!request && ctx.isIdle()) {
+        if ((await settingsFor(ctx)).precise) await enablePrecise(ctx);
         state.mode = true;
         state.armed = false;
         state.rearmPending = false;
@@ -336,6 +366,7 @@ export default function ultrawork(pi: ExtensionAPI): void {
 
       try {
         const content = `<ultrawork-mode>\n${loadPromptAsset(DIRECTIVE_ASSET)}\n</ultrawork-mode>`;
+        if ((await settingsFor(ctx)).precise) await enablePrecise(ctx);
         state.mode = true;
         state.armed = true;
         state.rearmPending = false;

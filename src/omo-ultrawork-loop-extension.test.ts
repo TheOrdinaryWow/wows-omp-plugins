@@ -252,6 +252,45 @@ async function scenario(name: string, root: string): Promise<void> {
       assert(h.requests.at(-1)?.includes("ephemeral no-session snapshot (not durable)"));
       return;
     }
+    if (name === "precise mode blocks starting a loop") {
+      h.session.setPreciseModeState({ enabled: true });
+
+      await command(h, "Retain bytes");
+
+      assert.equal(h.messages.at(-1), "ULW_LOOP_PRECISE_MODE: Exit precise mode before starting or resuming ulw-loop.");
+      assert.equal(h.session.getGoalModeState(), undefined);
+      assert.equal(await store(h, cwd).load(), undefined);
+      assert.deepEqual(h.requests, []);
+      return;
+    }
+    if (name === "precise mode blocks resuming a loop") {
+      await command(h, "Retain bytes");
+      await command(h, "pause");
+      const native = h.session.getGoalModeState();
+      assert.equal(native?.goal.status, "paused");
+      const saved = await store(h, cwd).load();
+      assert.equal(saved?.status, "paused");
+      h.session.setPreciseModeState({ enabled: true });
+
+      assert.deepEqual((await call(h, { op: "resume" })).error, {
+        code: "ULW_LOOP_PRECISE_MODE",
+        message: "Exit precise mode before starting or resuming ulw-loop.",
+      });
+      await command(h, "resume");
+      assert.equal(h.messages.at(-1), "ULW_LOOP_PRECISE_MODE: Exit precise mode before starting or resuming ulw-loop.");
+      assert.equal(h.session.getGoalModeState()?.goal.id, native?.goal.id);
+      assert.equal(h.session.getGoalModeState()?.goal.status, "paused");
+      assert.deepEqual(await store(h, cwd).load(), saved);
+
+      h.session.setPreciseModeState(undefined);
+      await h.session.goalRuntime.dropGoal();
+      h.session.setPreciseModeState({ enabled: true });
+      await command(h, "resume");
+      assert.equal(h.messages.at(-1), "ULW_LOOP_PRECISE_MODE: Exit precise mode before starting or resuming ulw-loop.");
+      assert.equal(h.session.getGoalModeState(), undefined);
+      assert.deepEqual(await store(h, cwd).load(), saved);
+      return;
+    }
     if (name === "resume keeps the loop paused when its goal budget is exhausted") {
       await command(h, "Retain bytes");
       const state = h.session.getGoalModeState();
@@ -586,6 +625,8 @@ if (process.env[CHILD_ENV]) {
     for (const name of [
       "lifecycle",
       "ownership",
+      "precise mode blocks starting a loop",
+      "precise mode blocks resuming a loop",
       "resume keeps the loop paused when its goal budget is exhausted",
       "in-memory",
       "recovery",

@@ -23,6 +23,11 @@
         "default": "ulw,ultrawork",
         "description": "Comma-separated, case-insensitive whole-word ultrawork triggers; empty disables keyword triggers"
       },
+      "precise": {
+        "type": "boolean",
+        "default": false,
+        "description": "Turn on OMP precise mode when ultrawork is armed by /ulw or a keyword"
+      },
       "researchScratchDir": {
         "type": "string",
         "default": "",

@@ -6,6 +6,8 @@ import { fileURLToPath } from "node:url";
 
 import type { AgentSession, ExtensionAPI, ExtensionCommandContext, ExtensionContext } from "@oh-my-pi/pi-coding-agent";
 
+type SessionModes = NonNullable<ExtensionContext["sessionModes"]>;
+
 const CHILD_ENV = "ULTRAWORK_EXTENSION_SCENARIO";
 const THIS_FILE = fileURLToPath(import.meta.url);
 type Hook = (event: Record<string, unknown>, ctx: ExtensionContext) => unknown | Promise<unknown>;
@@ -26,6 +28,14 @@ async function scenario(name: string, root: string): Promise<void> {
   const { default: register } = await import("../plugins/omo-ultrawork/src/omo-ultrawork.ts");
   const cwd = join(root, "workspace");
   await mkdir(cwd, { recursive: true });
+  if (name.startsWith("precise-")) {
+    await Bun.write(
+      join(cwd, ".omp", "plugin-overrides.json"),
+      JSON.stringify({
+        settings: { "wows-omp-plugin-omo-ultrawork": { precise: true } },
+      }),
+    );
+  }
   let manager = SessionManager.create(cwd, join(root, "sessions"));
   const settings = await Settings.loadIsolated({ cwd, agentDir: join(root, "agent") });
   const hooks = new Map<string, Hook[]>();
@@ -35,14 +45,33 @@ async function scenario(name: string, root: string): Promise<void> {
   const requests: string[] = [];
   const warnings: string[] = [];
   let idle = true;
+  let preciseStatus: "inactive" | "active" = "inactive";
+  let refusal: string | undefined;
+  const modeRequests: Parameters<SessionModes["set"]>[0][] = [];
+  const sessionModes: SessionModes = {
+    getState: () => ({
+      precise: { status: preciseStatus },
+      plan: { status: "inactive" },
+      vibe: { status: "inactive" },
+      goal: { status: "inactive" },
+      loop: { status: "inactive" },
+    }),
+    set: async (request) => {
+      modeRequests.push(request);
+      if (refusal) return { ok: false, code: "conflict", message: refusal, state: sessionModes.getState() };
+      preciseStatus = request.action === "enter" ? "active" : "inactive";
+      return { ok: true, changed: true, state: sessionModes.getState() };
+    },
+  };
   const ctx = {
     cwd,
-    hasUI: name === "tui" || name === "rpc",
+    hasUI: name === "tui" || name === "rpc" || name === "precise-refused",
     mode: name === "rpc" ? "rpc" : "tui",
     get sessionManager() {
       return manager;
     },
     isIdle: () => idle,
+    sessionModes: name === "precise-unavailable" ? undefined : sessionModes,
     ui: { notify: (text: string) => notices.push(text), setStatus() {} },
   } as unknown as ExtensionCommandContext;
   AgentRegistry.resetGlobalForTests();
@@ -115,6 +144,61 @@ async function scenario(name: string, root: string): Promise<void> {
   }
   try {
     await hook("session_start");
+    if (name === "precise-enters") {
+      const enter = { mode: "precise", action: "enter" };
+      await command("ulw", "repair the parser");
+      assert.deepEqual(modeRequests, [enter]);
+      assert.deepEqual(requests, ["repair the parser"]);
+      assert.deepEqual((await snapshot()).state, payload(true, true));
+
+      await command("ulw");
+      assert.equal(sessionModes.getState().precise.status, "active", "/ulw off leaves precise mode on");
+      await command("ulw", "add the regression");
+      assert.deepEqual(modeRequests, [enter], "existing precise mode needs no transition");
+
+      await command("ulw");
+      preciseStatus = "inactive";
+      const transformed = (await hook("input", { source: "user", text: "ulw finish the parser" })) as { text: string };
+      assert(transformed.text.includes("<ultrawork-mode>"));
+      assert.deepEqual(modeRequests, [enter, enter], "a keyword can enable precise mode too");
+
+      AgentRegistry.resetGlobalForTests();
+      manager = SessionManager.create(cwd, join(root, "sessions"));
+      AgentRegistry.global().register({ id: "Child", kind: "sub", displayName: "Child", session: live });
+      preciseStatus = "inactive";
+      await command("ulw", "child work");
+      await hook("input", { source: "user", text: "ulw child work" });
+      assert.deepEqual(modeRequests, [enter, enter], "subagents cannot enable precise mode");
+      return;
+    }
+    if (name === "precise-refused") {
+      refusal = "Exit plan mode first.";
+      await command("ulw", "repair the parser");
+      assert.deepEqual(requests, ["repair the parser"]);
+      assert.deepEqual((await snapshot()).state, payload(true, true));
+      await command("ulw");
+
+      for (const task of ["fix the parser", "check the fix"]) {
+        const transformed = (await hook("input", { source: "user", text: `ulw ${task}` })) as { text: string };
+        assert(transformed.text.includes("<ultrawork-mode>") || transformed.text.includes("<omo-ultrawork-reminder>"));
+      }
+      assert.equal(notices.filter((text) => text.includes("Exit plan mode first.")).length, 1);
+      refusal = "Exit vibe mode first.";
+      await hook("input", { source: "user", text: "ulw finish the parser" });
+      assert.equal(notices.filter((text) => text.includes("Exit vibe mode first.")).length, 1);
+      assert.deepEqual((await snapshot()).state, payload(false, true));
+      return;
+    }
+    if (name === "precise-unavailable") {
+      await command("ulw", "repair the parser");
+      assert.deepEqual(requests, ["repair the parser"]);
+      assert.deepEqual((await snapshot()).state, payload(true, true));
+      await command("ulw");
+      await hook("input", { source: "user", text: "ulw check the fix" });
+      const feedback = messages.filter((message) => message.display).map((message) => message.content);
+      assert.equal(feedback.filter((text) => /mode control.*unavailable/i.test(text)).length, 1);
+      return;
+    }
     if (name === "pointers") {
       const plan = (await hook("input", { source: "user", text: "ulw plan the upload change" })) as { text: string };
       assert(plan.text.includes("<omo-prometheus-pointer>"));
@@ -245,6 +329,7 @@ async function scenario(name: string, root: string): Promise<void> {
     assert.equal(await Bun.file(stateFile()).exists(), false, "non-main sessions must not publish workflow state");
     assert(feedback().includes("ultrawork runs in the main session only"));
     assert.deepEqual(warnings, []);
+    assert.deepEqual(modeRequests, [], "precise mode is opt-in");
   } finally {
     await hook("session_shutdown");
     AgentRegistry.resetGlobalForTests();
@@ -258,7 +343,18 @@ if (process.env[CHILD_ENV]) {
   // bun:test cannot load in the executable child; this intentionally exercises an isolated module-loading boundary.
   const { describe, expect, test } = await import("bun:test");
   describe("ultrawork command feedback and session state projection", () => {
-    for (const name of ["headless", "tui", "rpc", "publish-failure", "busy-input", "todo-reminder", "pointers"]) {
+    for (const name of [
+      "headless",
+      "tui",
+      "rpc",
+      "publish-failure",
+      "busy-input",
+      "todo-reminder",
+      "pointers",
+      "precise-enters",
+      "precise-refused",
+      "precise-unavailable",
+    ]) {
       test(name, async () => {
         const root = await mkdtemp(join(tmpdir(), "ultrawork-extension-"));
         try {

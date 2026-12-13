@@ -106,7 +106,7 @@ export function registerLoop(pi: ExtensionAPI, host: LoopHost): LoopIntegration 
     requireLoop(session, "ULW_LOOP_MAIN_ONLY", "ulw-loop runs only in the main session.");
     return session;
   };
-  const checkPlanMode = (session: AgentSession): void => {
+  const checkGoalModeAvailable = (session: AgentSession): void => {
     requireLoop(
       !session.getPlanModeState()?.enabled,
       "ULW_LOOP_PLAN_MODE",
@@ -114,13 +114,18 @@ export function registerLoop(pi: ExtensionAPI, host: LoopHost): LoopIntegration 
     );
     requireLoop(!session.getVibeModeState()?.enabled, "ULW_LOOP_VIBE_MODE", "Exit vibe mode before starting or resuming ulw-loop.");
     requireLoop(
+      !session.getPreciseModeState()?.enabled,
+      "ULW_LOOP_PRECISE_MODE",
+      "Exit precise mode before starting or resuming ulw-loop.",
+    );
+    requireLoop(
       readHostSetting(session.settings, "goal.enabled") !== false,
       "ULW_LOOP_GOAL_DISABLED",
       "Enable goal.enabled before starting/resuming ulw-loop.",
     );
   };
   const ownsActive = (session: AgentSession, state: LoopState): void => {
-    checkPlanMode(session);
+    checkGoalModeAvailable(session);
     const current = session.getGoalModeState()?.goal;
     requireLoop(
       current && current.id === state.driver.goalId && current.status === "active" && session.getGoalModeState()?.enabled,
@@ -266,7 +271,7 @@ export function registerLoop(pi: ExtensionAPI, host: LoopHost): LoopIntegration 
   };
   const resume = async (ctx: ExtensionContext, userAuthorized: boolean): Promise<void> => {
     const session = main(ctx);
-    checkPlanMode(session);
+    checkGoalModeAvailable(session);
     const store = storeFor(ctx);
     const state = await store.load();
     requireState(state);
@@ -408,7 +413,7 @@ export function registerLoop(pi: ExtensionAPI, host: LoopHost): LoopIntegration 
           );
           return;
         }
-        checkPlanMode(session);
+        checkGoalModeAvailable(session);
         const current = session.getGoalModeState()?.goal;
         requireLoop(
           !current || current.status === "complete" || current.status === "dropped",
