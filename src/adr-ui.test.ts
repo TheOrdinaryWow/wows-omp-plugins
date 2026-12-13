@@ -44,14 +44,16 @@ type Factory = (
 function scripted(answers: Array<RegExp | undefined>, mode = "tui", keys: string[][] = []) {
   const titles: string[] = [];
   const options: string[][] = [];
+  const approvals: Array<boolean | undefined> = [];
   const viewed: string[] = [];
   const frames: string[] = [];
   /** Each mounted view, and whether it was already disposed when the terminal let go of it. */
   const views: Array<{ view: UiNode; disposedAtUnmount: boolean }> = [];
   const ui = {
-    async select(title: string, labels: string[]) {
+    async select(title: string, labels: string[], dialog?: { approval?: boolean }) {
       titles.push(title);
       options.push(labels);
+      approvals.push(dialog?.approval);
       const answer = answers.shift();
       return answer ? labels.find((label) => answer.test(label)) : undefined;
     },
@@ -81,7 +83,7 @@ function scripted(answers: Array<RegExp | undefined>, mode = "tui", keys: string
       return promise;
     },
   };
-  return { ctx: { hasUI: true, mode, ui } as unknown as AdrUiContext, titles, options, viewed, frames, views };
+  return { ctx: { hasUI: true, mode, ui } as unknown as AdrUiContext, titles, options, approvals, viewed, frames, views };
 }
 
 const pi = { sendMessage() {} };
@@ -135,6 +137,9 @@ test("inline keeps the dialogs in the terminal, and fullscreen falls back to the
   expect(await ui.previewConfirm({ title: "Init", files: [{ path: "docs/adr/README.md", content: "# ADRs" }] })).toBe(true);
   expect(inline.options[0]).toEqual(["Write 1 file", "View docs/adr/README.md", "Cancel"]);
   expect(inline.viewed).toEqual(["# ADRs"]);
+  expect(inline.approvals).toEqual([true, true]);
+  const declined = scripted([/^Cancel$/]);
+  expect(await createTuiUi(declined.ctx, pi, "inline").previewConfirm({ title: "Init", files: [] })).toBe(false);
   const rpc = scripted([/^Run check$/], "rpc");
   const fallback = createTuiUi(rpc.ctx, pi, "fullscreen");
   expect(fallback.console).toBe(false);

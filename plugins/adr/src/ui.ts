@@ -251,7 +251,10 @@ export function createTuiUi(ctx: AdrUiContext, pi: AdrMessenger, uiMenu: UiMenu)
       const labels = [write, ...p.files.map((file) => `View ${file.path}`), cancel];
       let initialIndex = 0;
       for (;;) {
-        const picked = await ui.select(`${p.title}\nSelect a file to view it, or write all of them.`, labels, { initialIndex });
+        const picked = await ui.select(`${p.title}\nSelect a file to view it, or write all of them.`, labels, {
+          initialIndex,
+          approval: true,
+        });
         if (picked === undefined) return undefined;
         if (picked === write) return true;
         if (picked === cancel) return false;

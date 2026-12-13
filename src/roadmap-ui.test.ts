@@ -16,19 +16,19 @@ interface Stub {
   ctx: RoadmapUiContext;
   pi: RoadmapMessenger;
   sent: Array<Parameters<RoadmapMessenger["sendMessage"]>[0]>;
-  calls: Array<{ kind: string; title: string; body: string | string[] | undefined }>;
+  calls: Array<{ kind: string; title: string; body: string | string[] | undefined; approval?: boolean }>;
   call(index: number): Stub["calls"][number];
   transcript(first?: number, count?: number): string;
 }
 
 function stubUi(answers: Answer[], hasUI = true): Stub {
   const calls: Stub["calls"] = [];
-  const next = (kind: string, title: string, body?: string | string[]) => {
-    calls.push({ kind, title, body });
+  const next = (kind: string, title: string, body?: string | string[], approval?: boolean) => {
+    calls.push({ kind, title, body, approval });
     return Promise.resolve(answers.shift());
   };
   const ui = {
-    select: (title: string, options: string[]) => next("select", title, options),
+    select: (title: string, options: string[], dialog?: { approval?: boolean }) => next("select", title, options, dialog?.approval),
     confirm: async (title: string, message: string) => (await next("confirm", title, message)) === true,
     input: (title: string, placeholder?: string) => next("input", title, placeholder),
     editor: (title: string, prefill?: string) => next("editor", title, prefill),
@@ -94,6 +94,7 @@ test("previewConfirm offers write, cancel and repo-relative file views from one 
   const ui = createTuiUi(stub.ctx, stub.pi);
   expect(await ui.previewConfirm(PREVIEW)).toBe(true);
   expect(stub.calls.map((call) => call.kind)).toEqual(["select", "editor", "select"]);
+  expect([stub.call(0).approval, stub.call(2).approval]).toEqual([true, true]);
   expect(stub.call(0).title).toContain("Initialize roadmap");
   expect(stub.call(0).body).toEqual(["Write 2 files", "View docs/roadmap/README.md", "View docs/adr/0001-use-madr.md", "Cancel"]);
   expect(stub.call(1).title).toStartWith("docs/adr/0001-use-madr.md");
@@ -284,13 +285,13 @@ test("roundOutcome maps each assessment option and the trimmed summary; dismissi
 
 test("upgradePrompt is one Yes/No step and forwards cancellation", async () => {
   for (const purpose of ["upgrade", "round-outcome"] as const) {
-    const seen: Array<{ title: string; options: string[]; signal?: AbortSignal }> = [];
+    const seen: Array<{ title: string; options: string[]; signal?: AbortSignal; approval?: boolean }> = [];
     const answering = (index: number | undefined): RoadmapUiContext =>
       ({
         hasUI: true,
         ui: {
-          select: async (title: string, options: string[], dialog?: { signal?: AbortSignal }) => {
-            seen.push({ title, options, signal: dialog?.signal });
+          select: async (title: string, options: string[], dialog?: { signal?: AbortSignal; approval?: boolean }) => {
+            seen.push({ title, options, signal: dialog?.signal, approval: dialog?.approval });
             return index === undefined ? undefined : options[index];
           },
         },
@@ -300,6 +301,7 @@ test("upgradePrompt is one Yes/No step and forwards cancellation", async () => {
     expect(await createTuiUi(answering(1), stubUi([]).pi).upgradePrompt(purpose)).toBe(false);
     expect(await createTuiUi(answering(undefined), stubUi([]).pi).upgradePrompt(purpose)).toBeUndefined();
     expect(seen.map((dialog) => dialog.options.length)).toEqual([2, 2, 2]);
+    expect(seen.map((dialog) => dialog.approval)).toEqual([true, true, true]);
     expect(seen[0]?.signal).toBe(controller.signal);
   }
   const headless = stubUi([], false);

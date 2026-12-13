@@ -50,6 +50,7 @@ function scripted(store: SnippetStore, script: Script = {}, currentSettings = se
   const { answers = [], inputs = [], edits = [], keys = [] } = script;
   const titles: string[] = [];
   const options: string[][] = [];
+  const approvals: Array<boolean | undefined> = [];
   const inputTitles: string[] = [];
   const editorTitles: string[] = [];
   const prefills: string[] = [];
@@ -63,10 +64,11 @@ function scripted(store: SnippetStore, script: Script = {}, currentSettings = se
   let changes = 0;
   const ui = {
     supportsEditor: script.supportsEditor ?? true,
-    async select(title: string, items: ExtensionUISelectItem[]) {
+    async select(title: string, items: ExtensionUISelectItem[], dialog?: { approval?: boolean }) {
       titles.push(title);
       const labels = items.map((item) => (typeof item === "string" ? item : item.label));
       options.push(labels);
+      approvals.push(dialog?.approval);
       const answer = answers.shift();
       const picked = answer ? labels.find((label) => answer.test(label)) : undefined;
       if (answer && picked === undefined) throw new Error(`No option matches ${answer}: ${labels.join("; ")}`);
@@ -134,6 +136,7 @@ function scripted(store: SnippetStore, script: Script = {}, currentSettings = se
     deps,
     titles,
     options,
+    approvals,
     inputTitles,
     editorTitles,
     prefills,
@@ -308,9 +311,11 @@ test("enable and disable change expansion eligibility, while deleting requires t
   expect(store.active().some((entry) => entry.key === "sig")).toBe(true);
   const keep = scripted(store, { mode: "rpc", answers: [/^kyc \[workspace/, /^Delete/, /^Keep/, undefined] });
   await runSnippetCommand("", keep.ctx, keep.deps);
+  expect(keep.approvals[2]).toBe(true);
   expect(store.entries.filter((entry) => entry.key === "kyc")).toHaveLength(2);
   const remove = scripted(store, { mode: "rpc", answers: [/^kyc \[workspace/, /^Delete/, /^Delete /, undefined] });
   await runSnippetCommand("", remove.ctx, remove.deps);
+  expect(remove.approvals[2]).toBe(true);
   expect(store.entries.filter((entry) => entry.key === "kyc")).toHaveLength(1);
   expect(store.active().find((entry) => entry.key === "kyc")).toMatchObject({ scope: "global", shadowed: false });
   expect(remove.notifications.at(-1)?.text).toMatch(/The global one takes over/);

@@ -107,6 +107,7 @@ The console and the form are each one pi-tui node tree that the terminal paints 
 - Without the custom UI (`ctx.mode` not `tui`, or no `ctx.ui.custom`), the same draft comes from `ctx.ui.input`, `ctx.ui.select` (scope, new snippets only), and `ctx.ui.editor` (body). No path shows frontmatter.
 - In the form, Enter moves to the next field from Key, Scope or Description, adds a line in Body, and presses Save or Cancel when one is focused. Left, Right or Space switches Scope. Saving with an invalid key moves the cursor to Key and shows the reason. In Tern, click a field to edit it.
 - In the Tern console, the search field and the All, Global and Workspace tabs sit at the top, the preview sits below the list, and an action bar holds the actions with their shortcuts.
+- Deletion uses an approval select. Only `Delete <path>` authorizes removing the snippet.
 
 ## Without the terminal UI
 

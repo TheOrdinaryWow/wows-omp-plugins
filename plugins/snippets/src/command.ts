@@ -233,7 +233,7 @@ async function editSnippet(ctx: ExtensionCommandContext, store: SnippetStore, en
 
 async function deleteSnippet(ctx: ExtensionCommandContext, store: SnippetStore, entry: SnippetEntry): Promise<Step> {
   const remove = `Delete ${entry.path}`;
-  const picked = await ctx.ui.select(`Delete the ${entry.scope} snippet ${entry.key}?`, [remove, `Keep ${entry.key}`]);
+  const picked = await ctx.ui.select(`Delete the ${entry.scope} snippet ${entry.key}?`, [remove, `Keep ${entry.key}`], { approval: true });
   if (picked !== remove) return info(`${entry.key} was kept.`);
   await store.remove(entry.scope, entry.key);
   const revealed = entry.scope === "workspace" && idOf(store, "global", entry.key);

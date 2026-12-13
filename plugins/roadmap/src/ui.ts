@@ -274,7 +274,10 @@ export function createTuiUi(
       const labels = [write, ...p.files.map((file) => `View ${relative(p.root, file.path)}`), cancel];
       let initialIndex = 0;
       for (;;) {
-        const picked = await ui.select(`${p.title}\nSelect a file to view it, or write all of them.`, labels, { initialIndex });
+        const picked = await ui.select(`${p.title}\nSelect a file to view it, or write all of them.`, labels, {
+          initialIndex,
+          approval: true,
+        });
         if (picked === undefined) return undefined;
         if (picked === write) return true;
         if (picked === cancel) return false;
@@ -382,7 +385,7 @@ export function createTuiUi(
 
     async upgradePrompt(purpose, signal) {
       const dialog = UPGRADE_DIALOGS[purpose];
-      const picked = await ui.select(dialog.title, [dialog.yes, dialog.no], signal ? { signal } : undefined);
+      const picked = await ui.select(dialog.title, [dialog.yes, dialog.no], { signal, approval: true });
       return picked === dialog.yes ? true : picked === dialog.no ? false : undefined;
     },
 

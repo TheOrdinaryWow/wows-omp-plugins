@@ -107,6 +107,7 @@ trigger 不能包含空白字符，也不能包含以下字符：`/ ! @ ^ # : $ 
 - 没有自定义 UI（`ctx.mode` 不是 `tui`，或没有 `ctx.ui.custom`）时，同样的草稿来自 `ctx.ui.input`、`ctx.ui.select`（仅新建时选择范围）和 `ctx.ui.editor`（正文）。任何路径都不会显示 frontmatter。
 - 在表单中，Enter 在 Key、Scope、Description 字段上跳到下一个字段，在 Body 中换行，焦点在 Save 或 Cancel 上时按下它。Left、Right 或 Space 切换 Scope。key 无效时保存，光标会回到 Key 并显示原因。在 Tern 中点击字段即可编辑。
 - 在 Tern 控制台中，搜索框和 All、Global、Workspace 标签位于顶部，预览位于列表下方，操作栏提供所有操作及其快捷键。
+- 删除片段时使用审批选择框。只有选择 `Delete <path>` 才会授权删除。
 
 ## 不使用终端界面时
 
