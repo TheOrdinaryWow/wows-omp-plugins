@@ -69,6 +69,7 @@ interface ChildScenario {
   disabledProviders?: string[];
   /** `task.agentModelOverrides` entries. */
   agentModels?: Record<string, string[]>;
+  openaiModelOverrides?: Record<string, unknown>;
   maxEffort?: string;
   slowAssignment?: string;
 }
@@ -158,7 +159,15 @@ async function executeChildScenario(scenario: ChildScenario): Promise<ChildRepor
 
     const agentDir = process.env.PI_CODING_AGENT_DIR as string;
     await mkdir(agentDir, { recursive: true });
-    await Bun.write(join(agentDir, "models.yml"), `providers:\n  typesafe:\n    baseUrl: ${server.origin}\n`);
+    await Bun.write(
+      join(agentDir, "models.yml"),
+      JSON.stringify({
+        providers: {
+          typesafe: { baseUrl: server.origin },
+          ...(scenario.openaiModelOverrides ? { openai: { modelOverrides: scenario.openaiModelOverrides } } : {}),
+        },
+      }),
+    );
 
     // The child runs outside the test runner with its own HOME, so host modules load only after isolation is in place.
     const { ModelRegistry } = await import("@oh-my-pi/pi-coding-agent/config/model-registry");
@@ -1330,6 +1339,72 @@ async function registerTests(): Promise<void> {
         expect(untouched.sessions[0]?.notifications.map((notice) => notice.message)).toEqual([
           "judge-dispatch  task kept (0.99) · difficulty demanding (0.99)",
           "judge-dispatch  scout · difficulty demanding (0.99)",
+        ]);
+      });
+    });
+
+    test("a project model ceiling can cancel a demanding step below the global ceiling", async () => {
+      await withProjects(
+        [
+          { routeAgent: false, judgeEffort: true },
+          { routeAgent: false, judgeEffort: true },
+        ],
+        async ([control, capped]) => {
+          if (!control || !capped) throw new Error("missing projects");
+          await Bun.write(join(capped, ".omp", "config.yml"), "task:\n  maxEffortByModel:\n    gpt-5: high\n    OPENAI/GPT-5: low\n");
+          const spawn = {
+            ...taskSpawn,
+            patterns: ["gpt-5:low"],
+            spawnKey: "Budget",
+            itemIndex: 0,
+          };
+          const report = await runIsolatedScenario({
+            sessions: [control, capped].map((project, index) => ({
+              project,
+              calls: 1,
+              inputs: [reviewTask("Budget", "task")],
+              spawns: [{ ...spawn, parentToolCallId: `host-judge-tool-${index}-0` }],
+            })),
+            response: "success",
+            hostKey: HOST_KEY,
+            agentModels: { task: ["openai/gpt-5:low"] },
+            maxEffort: "high",
+          });
+          expect(
+            report.sessions.map((session) => session.spawnResults),
+            diagnostics(report),
+          ).toEqual([[{ model: ["gpt-5:medium"], note: "judge-dispatch demanding task: thinking low → medium" }], [null]]);
+        },
+      );
+    });
+
+    test("keeps an explicit persistent selector when the model falls back to its default effort", async () => {
+      await withProjects([{ routeAgent: false, judgeEffort: true }], async ([project]) => {
+        const selected = "openai/gpt-5:persistent";
+        const report = await runIsolatedScenario({
+          sessions: [
+            {
+              project: project as string,
+              calls: 0,
+              steps: [
+                { call: reviewTask("OptIn", "task"), id: "persistent" },
+                { spawn: { ...taskSpawn, patterns: [selected] }, from: "persistent" },
+                { call: reviewTask("Depth", "sonic"), id: "depth" },
+                { spawn: { ...sonicSpawn, patterns: ["openai/gpt-5:high"] }, from: "depth" },
+              ],
+            },
+          ],
+          response: "success",
+          hostKey: HOST_KEY,
+          difficultyChoice: "routine",
+          agentModels: { task: [selected], sonic: ["openai/gpt-5:high"] },
+          openaiModelOverrides: { "gpt-5": { thinking: { mode: "effort", efforts: ["medium", "high"], defaultLevel: "high" } } },
+        });
+        expect(report.sessions[0]?.steps, diagnostics(report)).toEqual([
+          null,
+          { spawnKey: "OptIn", result: null },
+          null,
+          { spawnKey: "Depth", result: { model: ["openai/gpt-5:medium"], note: "judge-dispatch routine task: thinking high → medium" } },
         ]);
       });
     });

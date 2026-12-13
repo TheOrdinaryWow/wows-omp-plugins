@@ -1,6 +1,7 @@
 import type { Model } from "@oh-my-pi/pi-ai";
-import { type Effort, THINKING_EFFORTS } from "@oh-my-pi/pi-catalog/effort";
+import { type Effort, STANDARD_EFFORTS } from "@oh-my-pi/pi-catalog/effort";
 import { clampThinkingLevelForModel, getSupportedEfforts } from "@oh-my-pi/pi-catalog/model-thinking";
+import type { ThinkingLevelCeiling } from "@oh-my-pi/pi-coding-agent/thinking/levels";
 import { BUILTIN_TOOL_NAMES } from "@oh-my-pi/pi-coding-agent/tools/builtin-names";
 import type { ConfiguredThinkingLevel } from "@oh-my-pi/pi-coding-agent/utils/render-utils";
 
@@ -176,31 +177,30 @@ export function hasTier(tiers: ModelTiers, agent: string): boolean {
  * One supported thinking level down for routine work, one up for demanding work,
  * from the level the child would run at without any `effort`. `baseline` is that
  * level as configured: the explicit `:level` of the primary selector, else the
- * agent definition's own. Nothing steps from `auto`, `inherit`, `off` or no level,
- * a step never leaves the model's supported levels (so never reaches `off`), and
- * it is clamped to `task.maxEffort`, which the host applies only to an `effort`.
+ * agent definition's own. Only supported reasoning depths can be stepped, with
+ * the result capped by the host task effort ceiling for this model.
  */
 export function thinkingStep(
   model: Model | undefined,
   baseline: ConfiguredThinkingLevel | undefined,
   difficulty: TaskDifficulty,
-  ceiling: Effort | undefined,
+  ceiling: ThinkingLevelCeiling | undefined,
 ): ThinkingStep | undefined {
   if (!model || difficulty === "standard") return undefined;
-  const requested = THINKING_EFFORTS.find((level) => level === baseline);
-  const from = requested === undefined ? undefined : clampThinkingLevelForModel(model, requested);
-  if (from === undefined) return undefined;
+  const requested = STANDARD_EFFORTS.find((level) => level === baseline);
+  if (requested === undefined) return undefined;
+  const from = clampThinkingLevelForModel(model, requested);
+  if (from === undefined || from === "persistent") return undefined;
   const supported = getSupportedEfforts(model);
-  const ladder = THINKING_EFFORTS.filter((level) => supported.includes(level));
-  const target = ladder[ladder.indexOf(from) + (difficulty === "demanding" ? 1 : -1)];
-  if (target === undefined) return undefined;
-  const maxIndex = ceiling === undefined ? THINKING_EFFORTS.length - 1 : THINKING_EFFORTS.indexOf(ceiling);
+  const fromIndex = STANDARD_EFFORTS.indexOf(from);
+  const maxEffort = typeof ceiling === "function" ? ceiling(model) : ceiling;
+  const maxIndex =
+    maxEffort === undefined || maxEffort === "persistent" ? STANDARD_EFFORTS.length - 1 : STANDARD_EFFORTS.indexOf(maxEffort);
   const to =
-    THINKING_EFFORTS.indexOf(target) <= maxIndex ? target : supported.findLast((level) => THINKING_EFFORTS.indexOf(level) <= maxIndex);
-  if (to === undefined) return undefined;
-  const moved = THINKING_EFFORTS.indexOf(to) - THINKING_EFFORTS.indexOf(from);
-  if (difficulty === "demanding" ? moved <= 0 : moved >= 0) return undefined;
-  return { from, to };
+    difficulty === "demanding"
+      ? STANDARD_EFFORTS.find((level, index) => index > fromIndex && index <= maxIndex && supported.includes(level))
+      : STANDARD_EFFORTS.findLast((level, index) => index < fromIndex && index <= maxIndex && supported.includes(level));
+  return to === undefined ? undefined : { from, to };
 }
 
 const AVAILABLE_AGENTS_HEADING = "# Available Agents";

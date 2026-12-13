@@ -42,7 +42,7 @@ With `judgeEffort` on and no `effort` on the item, the plugin computes the step 
 1. The baseline is the level OMP would use without `effort`: the `:level` of the first selector that resolves to an enabled model, or else the agent's `thinkingLevel`. No baseline, `auto`, `inherit` and `off` mean no step.
 2. The baseline is clamped to the model's supported levels, as OMP does when it applies a level.
 3. A routine rating moves one supported level down, a demanding rating one supported level up. There is no step below the lowest supported level or above the highest, so a step never reaches `off`.
-4. The result is clamped to `task.maxEffort`. OMP applies that ceiling only to an `effort`, so the plugin applies it itself. A step up that the ceiling would cancel is dropped.
+4. The result is clamped to `task.maxEffort`. The longest case-insensitive `task.maxEffortByModel` pattern that occurs in the resolved model's `provider/id` can lower that ceiling. A step up that the ceiling would cancel is dropped. Steps only use reasoning depths, so an explicit `persistent` stays as configured and no step can select it.
 
 The ordering and the supported levels come from OMP's own thinking helpers and the model registry. At spawn, the plugin adds or replaces the resolving selector's `:level` suffix and leaves the selector itself and the other patterns as they were. OMP treats that suffix as explicit, so it wins over the agent's `thinkingLevel`. When a tier swaps the model, no step applies.
 

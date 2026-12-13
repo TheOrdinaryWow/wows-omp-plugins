@@ -1,5 +1,4 @@
 import type { ChoiceQuestion, Model } from "@oh-my-pi/pi-ai";
-import type { Effort } from "@oh-my-pi/pi-catalog/effort";
 import type { ExtensionAPI, ExtensionContext, TaskToolDetails } from "@oh-my-pi/pi-coding-agent";
 import {
   disabledProviderIds,
@@ -9,13 +8,14 @@ import {
   resolveExplicitModelRole,
   resolveModelOverride,
 } from "@oh-my-pi/pi-coding-agent/config/model-resolver";
-import { MAX_THINKING_SUFFIX_OPTIONS, splitThinkingSuffix } from "@oh-my-pi/pi-coding-agent/config/model-selector";
+import { MAX_THINKING_SUFFIX_OPTIONS, splitThinkingSuffix, splitUpstreamRouting } from "@oh-my-pi/pi-coding-agent/config/model-selector";
 import { findScopedSettings, type Settings } from "@oh-my-pi/pi-coding-agent/config/settings";
 import { getPluginSettings } from "@oh-my-pi/pi-coding-agent/extensibility/plugins";
 import { type ChainJudge, journalJudgmentUsage, resolveJudge } from "@oh-my-pi/pi-coding-agent/judgment";
 import { AgentRegistry } from "@oh-my-pi/pi-coding-agent/registry/agent-registry";
 import { isLocalAgentSession } from "@oh-my-pi/pi-coding-agent/session/agent-session-handle";
 import { type AgentDefinition, discoverAgents, isReadOnlyAgent } from "@oh-my-pi/pi-coding-agent/task";
+import { taskEffortCeiling } from "@oh-my-pi/pi-coding-agent/task/settings";
 import { resolveSpawnPolicy } from "@oh-my-pi/pi-coding-agent/task/spawn-policy";
 import { canSpawnAtDepth } from "@oh-my-pi/pi-coding-agent/task/types";
 import { resolveEvalBackends } from "@oh-my-pi/pi-coding-agent/tools/eval-backends";
@@ -134,6 +134,21 @@ function resolvePrimary(patterns: readonly string[], settings: Settings, ctx: Ex
     if (model) return { index, model, key: formatModelStringWithRouting(model), thinkingLevel, explicitThinkingLevel };
   }
   return undefined;
+}
+
+function thinkingBaseline(
+  primary: ResolvedPrimary,
+  patterns: readonly string[],
+  fallback: ConfiguredThinkingLevel | undefined,
+): ConfiguredThinkingLevel | undefined {
+  if (!primary.explicitThinkingLevel) return fallback;
+  const { thinkingLevel } = primary;
+  if (thinkingLevel === undefined || thinkingLevel === "persistent") return thinkingLevel;
+  const pattern = patterns[primary.index]?.trim();
+  if (!pattern) return thinkingLevel;
+  // The host can resolve an unsupported :persistent selector to the model's default depth.
+  const { level } = splitThinkingSuffix(splitUpstreamRouting(pattern)?.base ?? pattern, -1, MAX_THINKING_SUFFIX_OPTIONS);
+  return level === "persistent" ? level : thinkingLevel;
 }
 
 /**
@@ -460,9 +475,9 @@ function planRoute(
   if (!config.judgeEffort || route.explicitEffort || !primary) return choice;
   const thinking = thinkingStep(
     primary.model,
-    primary.explicitThinkingLevel ? primary.thinkingLevel : candidate.thinkingLevel,
+    thinkingBaseline(primary, candidate.patterns, candidate.thinkingLevel),
     difficulty,
-    readHostSetting(settings, "task.maxEffort") as Effort,
+    taskEffortCeiling(settings),
   );
   if (!thinking) return choice;
   queueSpawn({
@@ -820,9 +835,9 @@ export default function judgeDispatch(pi: ExtensionAPI): void {
       if (route.kind === "thinking" && primary) {
         const thinking = thinkingStep(
           primary.model,
-          primary.explicitThinkingLevel ? primary.thinkingLevel : route.thinkingLevel,
+          thinkingBaseline(primary, event.patterns, route.thinkingLevel),
           route.difficulty,
-          readHostSetting(settings, "task.maxEffort") as Effort,
+          taskEffortCeiling(settings),
         );
         if (thinking?.to !== route.to) return undefined;
         const pattern = event.patterns[primary.index];

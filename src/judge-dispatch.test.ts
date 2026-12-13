@@ -335,6 +335,14 @@ describe("thinking steps", () => {
     expect(step(ladder, "high", "demanding")).toBeUndefined();
   });
 
+  test("never steps from max into persistent thinking", () => {
+    expect(step(model(["high", "xhigh", "max", "persistent"]), "max", "demanding")).toBeUndefined();
+  });
+
+  test("leaves a persistent baseline untouched for routine work", () => {
+    expect(step(model(["high", "xhigh", "max", "persistent"]), "persistent", "routine", "max")).toBeUndefined();
+  });
+
   test("respects task.maxEffort, dropping a step up that the ceiling would cancel", () => {
     expect(step(sparse, "high", "demanding", "max")).toEqual({ from: "high", to: "xhigh" });
     expect(step(sparse, "high", "demanding", "high")).toBeUndefined();

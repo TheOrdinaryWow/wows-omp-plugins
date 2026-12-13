@@ -273,8 +273,11 @@ selection. The plugin never writes task `effort`: the host ranks it above an
 explicit `:level` and the agent's `thinkingLevel` (`task/executor.ts`) and maps
 `lo`/`med`/`hi` onto the ends and middle of the model's range, which flattens
 curated levels. A step instead becomes an explicit `:level` on the spawn's
-resolving selector, clamped to `task.maxEffort` by the plugin, because the host
-applies that ceiling only to `effort`. The retry and escalation memo reads child
+resolving selector, clamped by the plugin to the host's task effort ceiling for
+the resolved model (`task.maxEffort` lowered by `task.maxEffortByModel`,
+`taskEffortCeiling`), because the host applies that ceiling only to `effort` and
+per-call models. Steps move only between reasoning depths (`STANDARD_EFFORTS`):
+never to or from the opt-in `persistent` mode. The retry and escalation memo reads child
 outcomes from `tool_execution_end` and the parent's async job rows, never from a
 `tool_result` hook.
 
