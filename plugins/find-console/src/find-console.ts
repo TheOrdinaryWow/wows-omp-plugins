@@ -5,10 +5,10 @@ import { InternalUrlFilesystem } from "@oh-my-pi/pi-coding-agent/internal-urls/u
 import { hasNativeJudge, journalJudgmentUsage, resolveJudge, sharedJudgmentCache } from "@oh-my-pi/pi-coding-agent/judgment";
 import { AgentRegistry } from "@oh-my-pi/pi-coding-agent/registry/agent-registry";
 import { isLocalAgentSession } from "@oh-my-pi/pi-coding-agent/session/agent-session-handle";
-import { runCascade } from "@oh-my-pi/pi-coding-agent/tools/jfind/cascade";
+import { type CascadeResult, runCascade } from "@oh-my-pi/pi-coding-agent/tools/jfind/cascade";
 import { resolveSearchRoot } from "@oh-my-pi/pi-coding-agent/tools/jfind/tree";
 import { formatPathRelativeToCwd, resolveSearchResultPath } from "@oh-my-pi/pi-coding-agent/tools/path-utils";
-import { cfgFindEnabled } from "@oh-my-pi/pi-coding-agent/tools/settings";
+import { cfgFindEnabled, cfgFindTimeoutMs } from "@oh-my-pi/pi-coding-agent/tools/settings";
 
 import { argumentCompletions, parseFindArgs, USAGE } from "#src/args.ts";
 import { accountCache } from "#src/cache.ts";
@@ -191,18 +191,25 @@ export default function findConsole(pi: ExtensionAPI): void {
             const excluded =
               root.type === "file" &&
               (!fileMatcher(args)(rootRelative(root, root.path)) || (within !== undefined && !within.files.includes(root.path)));
-            const raw = excluded
-              ? emptyCascade()
-              : await runCascade({
-                  root,
-                  filesystem: filteredFilesystem(filesystem, root, args, within?.files),
-                  query: translated.query,
-                  extraKeywords: args.keywords,
-                  judge,
-                  includeHidden: false,
-                  signal,
-                  onProgress,
-                });
+            let raw: CascadeResult;
+            if (excluded) raw = emptyCascade();
+            else {
+              const cascadeStarted = performance.now();
+              const timeoutMs = cfgFindTimeoutMs.get(settings);
+              const deadline = AbortSignal.timeout(timeoutMs);
+              raw = await runCascade({
+                root,
+                filesystem: filteredFilesystem(filesystem, root, args, within?.files),
+                query: translated.query,
+                extraKeywords: args.keywords,
+                judge,
+                includeHidden: false,
+                signal,
+                deadline,
+                deadlineAt: cascadeStarted + timeoutMs,
+                onProgress,
+              });
+            }
             const hits = await refineHits({
               hits: raw.hits
                 .filter((hit) => hit.contentScore >= args.minScore)

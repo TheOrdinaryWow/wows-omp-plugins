@@ -647,6 +647,29 @@ describe("headless ranked digest", () => {
     expect(text).toContain("verification: unavailable");
   });
 
+  test("an incomplete lexical scan appears in coverage even when every judge request succeeded", () => {
+    const result = report({ coverage: "partial" });
+    result.stats.failures = ["lexical scan: scan budget expired; using partial keyword counts"];
+    for (const message of [coverageWarning(result), hitMessage(result, result.hits)]) {
+      expect(message).toContain("lexical scan was incomplete");
+      expect(message).toContain("unjudged files may still match");
+    }
+  });
+
+  test("a deadline that cuts verification short is visible when using the literal fallback", () => {
+    const result = report({
+      coverage: "partial",
+      timeout: { verified: 0, passages: 0 },
+      hits: [],
+      lexicalFallback: [{ rel: "src/file.ts", line: 1, snippet: "implementation" }],
+    });
+    result.stats.filesVerified = 0;
+    result.stats.windowsJudged = 0;
+    const message = rankedDigest(result);
+    expect(message).toContain("deadline expired before any passage was verified");
+    expect(message).toContain("Literal matches (unranked)");
+  });
+
   test("numeric labels use singular nouns only for a single item", () => {
     const single = report({
       coverage: "partial",

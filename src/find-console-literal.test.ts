@@ -21,10 +21,11 @@ interface CommandOutcome {
   dialogs: { title: string; options: string[] }[];
   uiNotices: string[];
   opened: string;
+  deadlines: { timeoutMs: number; deadlineAt: number }[];
 }
 
-function runFailingJudgeCommand(hasUI: boolean, explicitUrlFile = false): CommandOutcome {
-  // Dynamic imports load the host only after the judge transport mock replaces it in this isolated process.
+function runFailingJudgeCommand(hasUI: boolean, explicitUrlFile = false, timeoutMs?: number): CommandOutcome {
+  // Dynamic imports let this subprocess install its transport and cascade spies before loading their callers.
   const script = `
     import { mock } from "bun:test";
     import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -44,10 +45,30 @@ function runFailingJudgeCommand(hasUI: boolean, explicitUrlFile = false): Comman
     }));
     const { Settings, withActiveSettings } = await import("@oh-my-pi/pi-coding-agent/config/settings");
     const { cfgModelRoles } = await import("@oh-my-pi/pi-coding-agent/config/model-settings");
-    const { cfgFindEnabled } = await import("@oh-my-pi/pi-coding-agent/tools/settings");
+    const { cfgFindEnabled, cfgFindTimeoutMs } = await import("@oh-my-pi/pi-coding-agent/tools/settings");
+    const timeoutMs = ${JSON.stringify(timeoutMs)};
+    const deadlines = [];
+    if (timeoutMs !== undefined) {
+      const { runCascade } = await import("@oh-my-pi/pi-coding-agent/tools/jfind/cascade");
+      const signalTimeout = new WeakMap();
+      const createTimeout = AbortSignal.timeout;
+      AbortSignal.timeout = (ms) => {
+        const signal = createTimeout(ms);
+        signalTimeout.set(signal, ms);
+        return signal;
+      };
+      mock.module("@oh-my-pi/pi-coding-agent/tools/jfind/cascade", () => ({
+        runCascade(options) {
+          deadlines.push({ timeoutMs: signalTimeout.get(options.deadline), deadlineAt: options.deadlineAt });
+          return runCascade(options);
+        },
+      }));
+      Object.defineProperty(performance, "now", { value: () => 100 });
+    }
     const { default: findConsole } = await import("./plugins/find-console/src/find-console.ts");
     const settings = Settings.isolated();
     cfgFindEnabled.override(settings, "on");
+    if (timeoutMs !== undefined) cfgFindTimeoutMs.override(settings, timeoutMs);
     cfgModelRoles.override(settings, { judge: "typesafe/fixture-judge" });
     const models = [{ api: "typesafe", provider: "typesafe", id: "fixture-judge", name: "Judge", input: ["text"], reasoning: false,
       cost: { input: 0.1, output: 0.1, cacheRead: 0, cacheWrite: 0 }, contextWindow: 32768, maxTokens: 4096 }];
@@ -102,8 +123,13 @@ function runFailingJudgeCommand(hasUI: boolean, explicitUrlFile = false): Comman
       });
       const scope = explicitUrlFile ? '--path local://docs/my%20file.ts --glob "my *.ts"' : "--path src";
       await withActiveSettings(settings, () => command.handler("--no-cache --no-translate " + scope + " -k implementation implementation", ctx));
+      if (timeoutMs !== undefined) {
+        const { FindTool } = await import("@oh-my-pi/pi-coding-agent/tools/jfind/index");
+        const tool = new FindTool({ cwd, settings, modelRegistry, sessionManager, ...sessionManager });
+        await tool.execute("find-deadline-test", { query: "implementation", grep_keywords: ["implementation"], path: "src" });
+      }
       const openedText = await readFile(opened, "utf8").catch(() => "");
-      console.log(JSON.stringify({ judgeCalls, notices, dialogs, uiNotices, opened: openedText.replace(cwd, "<cwd>") }));
+      console.log(JSON.stringify({ judgeCalls, notices, dialogs, uiNotices, opened: openedText.replace(cwd, "<cwd>"), deadlines }));
     } finally {
       await rm(cwd, { recursive: true, force: true });
     }
@@ -192,6 +218,15 @@ function nodeAt(root: UiNode, ...keys: string[]): UiNode {
 
 beforeAll(() => {
   initTheme();
+});
+
+test("the slash command passes the same configured deadline to the cascade as the built-in tool", () => {
+  const timeoutMs = 12_345;
+  const { deadlines } = runFailingJudgeCommand(false, false, timeoutMs);
+  expect(deadlines).toEqual([
+    { timeoutMs, deadlineAt: 100 + timeoutMs },
+    { timeoutMs, deadlineAt: 100 + timeoutMs },
+  ]);
 });
 
 describe("literal keyword fallback when every judge request failed", () => {
