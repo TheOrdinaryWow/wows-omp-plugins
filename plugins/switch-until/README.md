@@ -45,7 +45,7 @@ To skip the picker, name the model after the command:
 
 The name works like a model name elsewhere in OMP: a full `provider/id`, or a shorter part of an id that matches one model. A `:level` suffix sets the thinking level. Pressing Tab after `/switch-until` lists model names, `status` and `cancel`.
 
-If the conversation is longer than the context window of the model you switch to, OMP compacts it first, the same as `/switch`. The plugin compacts the same way before it switches back. If compaction fails, or the conversation still does not fit afterward, the plugin does not switch and shows an error.
+If the session is idle, the switch happens at once, as with `/switch`, and OMP compacts the conversation before your next prompt if the new model needs it. Cancelling that compaction leaves the new model selected. During a running turn, the plugin compacts first when the new model's context window cannot hold the conversation. Before switching back, the plugin compacts the same way when the original model's window cannot hold the conversation. If compaction fails, or the conversation still does not fit afterward, the plugin does not switch and shows an error.
 
 ### Let the judge decide
 

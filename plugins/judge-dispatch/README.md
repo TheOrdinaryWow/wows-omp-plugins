@@ -69,7 +69,8 @@ With `judgeEffort` on, a `routine` task thinks one level less and a `demanding` 
 
 - An agent with no fixed level (none, `auto`, `inherit` or `off`) is left alone.
 - The step stays within the levels the model supports, so it never turns thinking off and does nothing at either end.
-- A step up never goes past OMP's `task.maxEffort`.
+- A step up never goes past OMP's task effort ceiling for the model that runs the task: `task.maxEffort`, which `task.maxEffortByModel` can lower for particular models.
+- A step never moves a task into or out of `persistent` thinking; a `persistent` setting stays as it is.
 - A task that already sets its own `effort` keeps it.
 
 ### Run easy or hard tasks on other models

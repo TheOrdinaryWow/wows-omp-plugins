@@ -41,6 +41,8 @@ omp plugin install omo-prometheus@wows-omp-plugins
 
 `/prometheus` 会进入 Plan Mode；如果会话已经在 Plan Mode 中，就切换为 Prometheus。需求可以写在同一行，也可以放到下一条消息里。规划期间再运行一次 `/prometheus`，会退出 Prometheus 和 Plan Mode。
 
+`/prometheus` 在 OMP 的精确模式、vibe 模式，或活动或暂停中的目标开着时会拒绝启动，并给出退出对应模式的命令。精确模式由 `/precise` 开关，代理停下但仍有工作未完成时会自动继续本轮。
+
 在 OMP 普通的 `/plan` 模式下，小而明确的需求照常处理。目标较大、牵涉面广或不够清楚时，规划者会问你要不要切换到 Prometheus。
 
 计划会经过 OMP 正常的批准流程。如果开启了 OMP 的计划自动保存，批准后的副本还会保存到 `.omp/plans/` 下。[`reviewLevel`](#设置) 设置决定在你看到计划之前，是只由 Momus 评审，还是 Momus 和 Oracle 一起评审。
@@ -130,6 +132,8 @@ Prometheus 不会把耗时很长的测试写进单个任务。每个任务和它
 Atlas 会把计划同步到你的待办列表里，并把会话标题设为 “Atlas …”，除非你自己起过名字。
 
 子代理自己提交自己的工作。如果你使用 OMP 的任务隔离，Atlas 运行期间会把 `merge: patch` 改为 `branch`，并打开 `apply`，让每个子代理的提交合并进当前工作区，结束后再还原你的设置。不在 Git 仓库中时，什么都不使用 Git；如果你需要提交，请在规划前自己运行 `git init`。
+
+精确模式开着时，Atlas 无法启动或恢复。先用 `/precise` 退出。如果你在运行期间打开精确模式，Atlas 会显示一条警告，建议用 `/precise` 关闭它。
 
 ### 最终评审
 
@@ -288,6 +292,7 @@ omp plugin config set wows-omp-plugin-omo-prometheus atlasRelease approve
 - 不断发现新问题的任务或最终评审，只能由你在对话框中结束。没有对话框时它保持阻塞，任何设置都不能替你接受剩下的发现。最终评审也没有重做选项。
 - 在 Tern 中，计划列表和计划视图保持同一尺寸，窗格在内部滚动，因此滚动窗格里的文字无法选中或复制。
 - 层级判定只读取每个任务的文字描述。风险没有写在描述里的任务，可能被判为 `LIGHT`，也可能因没有结论而保持默认的 `LIGHT`，所以批准之前请检查高风险任务的层级，有错就让 Prometheus 改掉。你做的改动会记为业主决定。
+- 精确模式开着时，`/prometheus` 和 Atlas 都会拒绝；vibe 模式，或活动或暂停中的目标开着时，`/prometheus` 也会拒绝。
 
 ## 更多细节
 

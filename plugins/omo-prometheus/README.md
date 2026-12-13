@@ -41,6 +41,8 @@ If you used the older `prometheus` plugin, uninstall it first with `omp plugin u
 
 `/prometheus` enters Plan Mode, or switches a Plan Mode session that is already running to Prometheus. Put the request on the same line or in your next message. Running `/prometheus` again while planning leaves Prometheus and Plan Mode.
 
+`/prometheus` refuses to start while OMP's precise mode, vibe mode or an active or paused goal is on. The notice names the command that exits the blocking mode. Precise mode, which `/precise` switches on and off, automatically continues a turn when the agent stops with work left undone.
+
 In OMP's ordinary `/plan` mode, small and clear requests stay on the normal path. For large, cross-cutting or unclear goals, the planner asks whether to switch to Prometheus.
 
 The plan goes through OMP's normal approval. If OMP's plan autosave is on, the approved copy is also saved under `.omp/plans/`. The [`reviewLevel`](#settings) setting decides whether Momus alone, or Momus and Oracle together, review the plan before you see it.
@@ -130,6 +132,8 @@ If your answer changes how a task's acceptance is met, for example by accepting 
 Atlas mirrors the plan into your todo list, and titles the session "Atlas …" unless you named it yourself.
 
 Subagents commit their own work. If you use OMP's task isolation, Atlas switches `merge: patch` to `branch` and turns `apply` on while it runs, so each subagent's commits land in your checkout, and restores your settings afterwards. Outside a Git repository nothing uses Git; run `git init` before planning if you want commits.
+
+Atlas does not start or resume while precise mode is on. Exit it with `/precise` first. If you turn precise mode on during a run, Atlas shows one warning suggesting `/precise` to turn it off.
 
 ### The final reviews
 
@@ -288,6 +292,7 @@ omp plugin config set wows-omp-plugin-omo-prometheus atlasRelease approve
 - A task or final review that keeps surfacing new problems can be ended only by you, in a dialog. Without a dialog it stays blocked, and no setting accepts its remaining finding for you. A final review also has no redo option.
 - In Tern, the plan list and plan view keep one size and scroll their panes inside, so text in the scrolling panes cannot be selected or copied there.
 - The tier judge reads only each task's text. A task whose risk does not show in its description can come out `LIGHT`, either judged so or left at the `LIGHT` default, so check the tiers of risky tasks before you approve and ask Prometheus to change any that are wrong. Your change is recorded as an owner decision.
+- Precise mode blocks both `/prometheus` and Atlas. `/prometheus` also refuses while vibe mode or an active or paused goal is on.
 
 ## More details
 

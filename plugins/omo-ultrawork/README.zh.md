@@ -124,6 +124,7 @@ omp plugin config list wows-omp-plugin-omo-ultrawork
 | --- | --- | --- |
 | `keywordTrigger` | `true` | 设为 `false` 后，输入关键词不再打开 ultrawork。命令、引向其他命令的提示和直接的调研请求仍然有效。 |
 | `keywords` | `ulw,ultrawork` | 打开 ultrawork 的词，用逗号分隔，不区分大小写。设为空只会关闭关键词触发。 |
+| `precise` | `false` | 设为 `true` 后，`/ulw` 或关键词打开 ultrawork 时，会同时打开 OMP 的精确模式。精确模式由 `/precise` 开关，代理停下但仍有工作未完成时会自动继续本轮。OMP 拒绝打开时（Plan Mode、vibe 模式或目标模式开着，或者模式控制已禁用），ultrawork 照常运行，并给出一条警告说明原因。关闭 ultrawork 后，精确模式仍然开着，直到你运行 `/precise`。 |
 | `researchScratchDir` | 空 | `/ulw-research` 存放工作笔记的位置。为空表示 `<tmpdir>/ulw-research`；相对路径相对于会话所在目录。 |
 
 ## 与其他插件配合
@@ -138,6 +139,7 @@ omp plugin config list wows-omp-plugin-omo-ultrawork
 - `/hyperplan` 和 `/ulw-research` 是命令，不是代理能自行加载的技能。可加载的技能是 `mass-ulw` 和 `ulw-loop`。
 - `/ulw-loop` 需要已保存的会话。调研在 `--no-session` 下也能运行，但它的工作文件只是临时的。
 - 循环不会替你打开 OMP 的目标续跑设置，并且遵守 OMP 的预算、Plan Mode 以及你的暂停。
+- 精确模式开着时，`/ulw-loop` 无法启动或恢复。先用 `/precise` 退出精确模式。
 
 ## 更多细节
 

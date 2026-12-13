@@ -105,7 +105,7 @@ Each `/audit` uses the values in effect when it starts. A running audit keeps th
 ## Known limitations
 
 - The reviewer and fixer agents, `audit-auditor` and `audit-fixer`, show up in the agent list of every session because OMP cannot hide them. They only run inside an `/audit`; anywhere else the plugin refuses them.
-- `/audit` does not start in Plan Mode or vibe mode, while another goal is unfinished, or while an audit is already running.
+- `/audit` does not start in Plan Mode, in vibe mode or while OMP's precise mode is on. Precise mode (`/precise`) automatically continues a turn when the agent stops with work left undone; exit it with `/precise` first. `/audit` also does not start while another goal is unfinished or while an audit is already running.
 - If the latest round record is damaged, the audit can neither continue nor finish. Run `/goal drop` and start a new audit.
 - The audit follows the commit conventions and rules in the audited project's own context files, such as `AGENTS.md`.
 

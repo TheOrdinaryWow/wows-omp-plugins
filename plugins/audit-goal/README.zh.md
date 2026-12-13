@@ -105,7 +105,7 @@ omp plugin config list wows-omp-plugin-audit-goal               # 查看当前�
 ## 已知限制
 
 - 审查者和修复者代理 `audit-auditor`、`audit-fixer` 会出现在每个会话的代理列表里，因为 OMP 无法隐藏它们。它们只在 `/audit` 中运行，在其他地方插件会拒绝派发。
-- 在 Plan Mode 或 vibe 模式下、另一个目标尚未完成时，或者已有审计在运行时，`/audit` 不会启动。
+- 在 Plan Mode 或 vibe 模式下，或者精确模式开着时，`/audit` 不会启动。精确模式由 `/precise` 开关，代理停下但仍有工作未完成时会自动继续本轮，退出它用 `/precise`。另一个目标尚未完成，或者已有审计在运行时，`/audit` 同样不会启动。
 - 如果最新一轮的记录损坏，审计既不能继续也无法结束。运行 `/goal drop`，然后重新开始审计。
 - 审计会遵循被审计项目自己的上下文文件（比如 `AGENTS.md`）里的提交约定和规则。
 

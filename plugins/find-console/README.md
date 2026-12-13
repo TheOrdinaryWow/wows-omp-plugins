@@ -90,6 +90,7 @@ The footer reports what the search covered and what it cost:
 - **Partial coverage** is shown above the results when some requests failed or went unanswered. A file marked partial has parts the judge did not see.
 - **Unavailable** means nothing could be judged. That is not evidence that the code you asked about does not exist. If the search still found lines that contain your keywords, the console opens and lists them in a separate `Literal matches (unranked)` group below the empty hit list. They have no score and only match the text, but you can preview, insert, send and open them like hits. If there are no such lines, you get an error and no console.
 - **No hits** shows a notice instead of an empty console. With partial coverage, the notice warns that unjudged files might still match. When passages were verified in only some eligible files, it says "not exhaustive" with both counts, since the other files may still match.
+- **Time budget used up** means the search ran out of its `find.timeoutMs` time budget before it finished scanning or verifying files. Coverage reports this even when every judge request succeeded, so the results may be incomplete. If the budget ran out before any hit was verified, the unranked literal matches list appears too.
 
 The footer also shows whether answers came from the cache (`all cached`, `partly cached`, `fresh`, `cache off` or `cache unavailable`) and the cost. Answers from the cache cost nothing.
 
@@ -133,6 +134,8 @@ find:
 
 Models and logins are set up in OMP, not in this plugin. Judge requests and translations by a remote model count toward your session's `session.maxCost` limit, the same as the built-in `find`. Once the limit is reached they are refused. Translation by a local `tiny` model costs nothing.
 
+`/find` also uses OMP's `find.timeoutMs` setting as its search time budget, the same budget the built-in `find` tool has. Translation and scope resolution run before the budget starts.
+
 ## Working with other plugins
 
 find-console works on its own. It uses the same `judge` model as `judge-dispatch`, but the two do not change each other's settings.
@@ -143,7 +146,7 @@ find-console works on its own. It uses the same `judge` model as `judge-dispatch
 - `o` opens the file on the machine running OMP. An editor that only works inside a terminal needs a real terminal, and graphical editors jump to the right line only if they accept `+line`.
 - The preview reads the file when you open it, up to its first 4 MiB. If the file changed after the search, the preview shows the new content.
 - Cancelling a search does not refund judge requests that already ran.
-- `/find` itself has no time limit. Cancel with Esc, Ctrl+C or `/find --cancel`. Switching or closing the session also cancels it.
+- `/find` stops when its `find.timeoutMs` budget runs out, which can leave the results incomplete. Cancel with Esc, Ctrl+C or `/find --cancel`. Switching or closing the session also cancels it.
 
 ## More details
 

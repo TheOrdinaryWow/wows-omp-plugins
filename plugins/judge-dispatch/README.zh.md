@@ -69,7 +69,8 @@ judge-dispatch  #1 explore → task (0.87) ; #2 task kept (0.93) · thinking med
 
 - 没有固定级别的代理（未设置、`auto`、`inherit` 或 `off`）不做调整。
 - 调整不会超出模型支持的级别范围，所以不会把思考关掉，已经在最低或最高一级时也不会变。
-- 上调不会超过 OMP 的 `task.maxEffort`。
+- 上调不会超过运行该任务的模型所对应的思考上限：OMP 的 `task.maxEffort`，对某些模型可由 `task.maxEffortByModel` 再降低。
+- 调整永远不会进入或退出 `persistent` 思考模式，设为 `persistent` 的设置保持不变。
 - 任务自己设置了 `effort` 时，保持它的设置。
 
 ### 让简单或困难的任务换模型

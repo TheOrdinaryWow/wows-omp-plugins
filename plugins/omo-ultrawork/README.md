@@ -124,6 +124,7 @@ Settings are read when a session starts or switches, so restart the session afte
 | --- | --- | --- |
 | `keywordTrigger` | `true` | Set to `false` to stop typed keywords from turning on ultrawork. The commands, the pointers to other commands and direct research requests still work. |
 | `keywords` | `ulw,ultrawork` | The words that turn on ultrawork, separated by commas, in any letter case. An empty value turns off keyword triggering only. |
+| `precise` | `false` | Set to `true` to turn on OMP's precise mode when `/ulw` or a keyword turns on ultrawork. Precise mode, which `/precise` switches on and off, automatically continues a turn when the agent stops with work left undone. If OMP refuses to turn it on (Plan Mode, vibe mode or a goal is on, or mode control is disabled), ultrawork still runs and one warning says why. Precise mode stays on after ultrawork turns off, until you run `/precise`. |
 | `researchScratchDir` | empty | Where `/ulw-research` keeps its working notes. Empty means `<tmpdir>/ulw-research`; a relative path is relative to the session's folder. |
 
 ## Working with other plugins
@@ -138,6 +139,7 @@ Settings are read when a session starts or switches, so restart the session afte
 - `/hyperplan` and `/ulw-research` are commands, not skills the agent can load on its own. The skills are `mass-ulw` and `ulw-loop`.
 - `/ulw-loop` needs a saved session. Research also works with `--no-session`, but its working files are then temporary.
 - A loop does not turn on OMP's goal continuation settings for you, and it respects OMP's budgets, Plan Mode and your pauses.
+- `/ulw-loop` does not start or resume while precise mode is on. Exit it with `/precise` first.
 
 ## More details
 
