@@ -55,6 +55,7 @@ export class DagConsole {
   #graph?: Graph;
   #view: View = "graph";
   #selected?: string;
+  #lastVisible?: string;
   #detailActionId?: string;
   #follow: boolean;
   #target?: FollowTarget;
@@ -102,6 +103,7 @@ export class DagConsole {
     if (!tabs.some((tab) => tab.id === this.#tab)) {
       this.#tab = tabs.findLast(({ id }) => id !== TASKS_TAB)?.id ?? tabs[0]?.id;
       this.#selected = undefined;
+      this.#lastVisible = undefined;
     }
     if (this.#follow) this.#followRunning();
     this.#project();
@@ -158,6 +160,7 @@ export class DagConsole {
     this.#follow = false;
     this.#tab = id;
     this.#selected = undefined;
+    this.#lastVisible = undefined;
     this.#project();
     this.#changeView("graph");
   }
@@ -165,6 +168,7 @@ export class DagConsole {
   #inspect(id: string): void {
     if (!(this.#tab === TASKS_TAB ? this.#snapshot?.tasks.some((task) => task.id === id) : this.#graph?.cards.has(id))) return;
     this.#follow = false;
+    if (this.#view === "graph" || this.#order().includes(id)) this.#lastVisible = id;
     this.#selected = id;
     this.#detailActionId = undefined;
     this.#changeView("detail");
@@ -196,8 +200,14 @@ export class DagConsole {
 
   #back(): void {
     if (this.#view === "transcript") this.#changeView("detail");
-    else if (this.#view === "detail") this.#changeView("graph");
-    else this.#controls.close();
+    else if (this.#view === "detail") {
+      const order = this.#order();
+      if (!this.#selected || !order.includes(this.#selected)) {
+        this.#selected = this.#lastVisible && order.includes(this.#lastVisible) ? this.#lastVisible : order[0];
+      }
+      this.#lastVisible = undefined;
+      this.#changeView("graph");
+    } else this.#controls.close();
   }
 
   #openTranscript(task: TaskCard): void {

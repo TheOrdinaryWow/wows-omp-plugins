@@ -4,6 +4,17 @@ tap .omp-herdr-dag-toolbar .sf-button
 settle .omp-herdr-dag-folded
 tap .omp-herdr-dag-node[data-state="accent"]
 settle [data-role="omp.herdr-dag.transcript-open"]
+tap .omp-herdr-dag-related .sf-button
+settle-gone [data-role="omp.herdr-dag.transcript-open"]
+shot folded-dependency-touch
+# expect-layout omp-herdr-dag-detail-title
+tap .omp-herdr-dag-toolbar .sf-button
+settle .omp-herdr-dag-folded
+settle .omp-herdr-dag-node[data-state="accent"][aria-pressed="true"]
+shot back-from-dependency-touch
+# expect-layout omp-herdr-dag-folded
+tap .omp-herdr-dag-node[data-state="accent"][aria-pressed="true"]
+settle [data-role="omp.herdr-dag.transcript-open"]
 tap [data-role="omp.herdr-dag.transcript-open"]
 settle .omp-herdr-dag-transcript-body
 plugins expect "Malformed inputs now report the position"

@@ -189,6 +189,31 @@ test.each([false, true])("folding the selected node keeps Enter on visible cards
   }
 });
 
+test("returning from a folded dependency restores the last visible card", () => {
+  const size = { columns: 78, rows: 28 };
+  const view = new DagConsole({ native: false, size: () => size, done: () => {} }, snapshot(""), { runId: run.id });
+  const terminal = createTestTerminal(() => ({ layer: h("overlay", { size: "full", role: "omp.sheet.bare" }, view.node) }), size);
+  const screen = () => terminal.screen().join("\n");
+  try {
+    terminal.focus(view.node);
+    terminal.press("c");
+    terminal.press("down");
+    terminal.press("down");
+    terminal.press("enter");
+    expect(screen()).toMatch(/Task details[\s\S]*Publish the result/);
+    terminal.press("right");
+    terminal.press("enter");
+    expect(screen()).toMatch(/Task details[\s\S]*Review the input[\s\S]*Status: Done/);
+    terminal.press("escape");
+    expect(screen()).toContain("Prepare  ·  1 finished (folded)");
+    expect(screen()).toContain("› [Pending] Publish the result");
+    terminal.press("enter");
+    expect(screen()).toMatch(/Task details[\s\S]*Publish the result/);
+  } finally {
+    terminal.dispose();
+  }
+});
+
 test("closing each terminal graph releases its reactive terminal size reader", async () => {
   const size = signal({ columns: 80, rows: 26 });
   let readers = 0;

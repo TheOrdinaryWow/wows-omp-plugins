@@ -19,6 +19,18 @@ key Enter
 settle [data-role="omp.herdr-dag.transcript-open"]
 shot detail
 # expect-layout omp-herdr-dag-task-detail
+key Right
+key Enter
+settle-gone [data-role="omp.herdr-dag.transcript-open"]
+shot folded-dependency
+# expect-layout omp-herdr-dag-detail-title
+key Escape
+settle .omp-herdr-dag-folded
+settle .omp-herdr-dag-node[data-state="accent"][aria-pressed="true"]
+shot back-from-dependency
+# expect-layout omp-herdr-dag-folded
+key Enter
+settle [data-role="omp.herdr-dag.transcript-open"]
 key Enter
 settle .omp-herdr-dag-transcript-body
 plugins expect "Malformed inputs now report the position"
