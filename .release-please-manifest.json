@@ -9,5 +9,6 @@
   "plugins/omo-toolkit": "0.8.10",
   "plugins/roadmap": "0.13.0",
   "plugins/snippets": "0.3.0",
-  "plugins/switch-until": "0.3.0"
+  "plugins/switch-until": "0.3.0",
+  "tern/omp-workflows": "0.1.0"
 }

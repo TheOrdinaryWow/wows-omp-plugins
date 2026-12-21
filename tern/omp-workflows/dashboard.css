@@ -1,0 +1,19 @@
+[data-role="omp-workflows.dashboard"] > .sf-card {
+  max-width: 760px;
+}
+
+[data-role="omp-workflows.row"] {
+  gap: 8px;
+}
+
+[data-role="omp-workflows.row"] > .sf-button {
+  width: 108px;
+  flex-shrink: 0;
+  justify-content: flex-start;
+}
+
+.tn-touch [data-role="omp-workflows.row"] > .sf-button,
+.tn-touch [data-role="omp-workflows.controls"] .sf-button {
+  min-width: 44px;
+  min-height: 44px;
+}

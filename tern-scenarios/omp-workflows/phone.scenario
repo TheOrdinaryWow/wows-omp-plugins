@@ -1,0 +1,20 @@
+account signed-out
+phone
+home-indicator 34
+plugins fixtures
+palette "New Workflow Dashboard"
+key Enter
+plugins expect "5/8 complete"
+plugins expect "1/2 goals"
+plugins expect "Round 2/4"
+plugins expect "S3 active"
+plugins expect "1 proposed"
+shot dashboard
+touch tap 1 60 146
+plugins expect "Capture phone screenshots"
+shot atlas-detail
+touch tap 1 195 778
+plugins expect "1/2 goals"
+touch tap 1 60 199
+plugins expect "Dashboard opens from the phone palette"
+shot loop-detail

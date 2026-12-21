@@ -82,6 +82,11 @@
         { "type": "json", "path": ".omp-plugin/plugin.json", "jsonpath": "$.version" },
         { "type": "json", "path": "/.omp-plugin/marketplace.json", "jsonpath": "$.plugins[?(@.name==='switch-until')].version" }
       ]
+    },
+    "tern/omp-workflows": {
+      "component": "omp-workflows",
+      "release-type": "simple",
+      "extra-files": [{ "type": "generic", "path": "plugin.toml" }]
     }
   }
 }

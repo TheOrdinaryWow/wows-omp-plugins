@@ -1,0 +1,74 @@
+{
+  "omo-prometheus": {
+    "kind": "omo-prometheus/state",
+    "version": 1,
+    "phase": "executing",
+    "atlas": {
+      "planId": "release-01",
+      "name": "Release the terminal integration",
+      "status": "active",
+      "done": 5,
+      "total": 8,
+      "runningChildren": 2,
+      "rows": [
+        { "id": "T7", "title": "Capture phone screenshots", "status": "in_progress", "kind": "task" },
+        { "id": "T8", "title": "Verify package install", "status": "pending", "kind": "task" }
+      ]
+    }
+  },
+  "omo-ultrawork": {
+    "kind": "omo-ultrawork/mode",
+    "version": 1,
+    "mode": false,
+    "armed": false,
+    "loop": {
+      "objective": "Keep workflow navigation accessible",
+      "status": "active",
+      "completedGoals": 1,
+      "totalGoals": 2,
+      "activeGoal": {
+        "id": "G2",
+        "title": "Verify narrow layouts",
+        "status": "active",
+        "criteria": [
+          { "id": "C1", "title": "Dashboard opens from the phone palette", "status": "pass recorded" },
+          { "id": "C2", "title": "Detail view has a visible Back button", "status": "pending" }
+        ]
+      }
+    }
+  },
+  "audit-goal": {
+    "kind": "audit-goal/audit",
+    "version": 1,
+    "status": "running",
+    "target": "Terminal integration release",
+    "maxRounds": 4,
+    "rounds": [{ "index": 1 }, { "index": 2 }],
+    "openFindings": {
+      "counts": { "critical": 0, "major": 1, "minor": 0, "picky": 0 },
+      "items": [{ "id": "F1", "severity": "major", "summary": "Confirm the restart path on Linux" }]
+    }
+  },
+  "roadmap": {
+    "kind": "roadmap/status",
+    "version": 1,
+    "project": "Terminal integration",
+    "activeRound": { "id": "R1", "title": "Ship workflows", "target": "2027-01-20" },
+    "boundStage": "S3",
+    "stages": [
+      { "id": "S3", "title": "Ship the dashboard", "status": "active" },
+      { "id": "S4", "title": "Publish release notes", "status": "planned", "startable": true }
+    ],
+    "openTodos": { "total": 2 }
+  },
+  "adr": {
+    "kind": "adr/status",
+    "version": 1,
+    "repoRoot": "/workspace/terminal-integration",
+    "counts": { "accepted": 1, "proposed": 1 },
+    "records": [
+      { "id": "0001", "title": "Keep dashboard state on the host", "status": "accepted", "date": "2026-12-17" },
+      { "id": "0002", "title": "Share workflow summaries across panes", "status": "proposed", "date": "2026-12-19" }
+    ]
+  }
+}

@@ -29,6 +29,10 @@ A personal marketplace of OMP plugins. Some add whole workflows, such as plannin
 
 Each plugin installs on its own, except that roadmap needs the adr plugin.
 
+| Tern companion | What it does |
+| --- | --- |
+| [OMP Workflows](tern/omp-workflows/README.md) | Shows plans, goals, audits, roadmap stages and decisions across agent panes in Tern. Install it on your Tern host. |
+
 ## Install
 
 You need OMP 19.8.1 or newer. Add the marketplace once, then install plugins by name:

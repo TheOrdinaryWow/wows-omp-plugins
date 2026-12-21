@@ -31,3 +31,11 @@ runtime dir 是 `$XDG_RUNTIME_DIR/wows-omp-plugins`；未设置 `XDG_RUNTIME_DIR
 | `roadmap` | `roadmap.json` | [roadmap 参考文档](plugins/roadmap/REFERENCE.zh.md#状态快照) |
 
 `judge-dispatch`、`omo-toolkit` 和 `omp-herdr-dag` 不发布快照。
+
+## Tern 配套插件
+
+[OMP Workflows](tern/omp-workflows/README.zh.md) 按窗格 ID 字符串，将版本 1 的快照与宿主当前 `tern.pane.list()` 中的窗格对应起来。多个会话指向同一窗格时，采用时间戳最新的会话。如果最新时间戳相同，面板会略过该窗格。`state: null` 的有效快照参与会话匹配，但不显示对应工作流。缺少窗格 ID 或负载版本不受支持的文件会被忽略。
+
+宿主只读取不超过 512 KiB 的快照。面板有工作流时每 1.5 秒轮询一次，空闲时逐步放宽到 12 秒。`OMP_WORKFLOWS_SNAPSHOT_ROOT` 接受绝对路径，指向 `plugin-state/` 的上一层。OMP 和 Tern 的环境不同时，需要让两者指向同一个运行时目录。OMP 退出后 shell 窗格可能仍然打开，所以窗格存在并不代表会话仍在发布快照。
+
+将 StyLua 和 luau-lsp 加入 `PATH` 后运行 `bun run check:luau`。仓库中的类型由 Tern 1.0.1 的 `tern plugin types tern/types` 命令生成，CI 无需安装 Tern 就能按所支持的宿主 API 检查类型。`bash tern-scenarios/omp-workflows/shot.sh` 会加载实际插件和预置快照，将桌面和手机截图写入 `.tern-shots/omp-workflows/`。

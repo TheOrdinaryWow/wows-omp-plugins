@@ -1,0 +1,17 @@
+account signed-out
+plugins fixtures
+widgets set omp-workflows/workflows
+palette "New Workflow Dashboard"
+key Enter
+plugins expect "5/8 complete"
+plugins expect "1/2 goals"
+plugins expect "Round 2/4"
+plugins expect "S3 active"
+plugins expect "1 proposed"
+shot dashboard
+plugins run goto_tab:1
+shot widget
+plugins run goto_tab:2
+click "[data-role='omp-workflows.row'] .sf-button"
+plugins expect "Capture phone screenshots"
+shot atlas-detail
