@@ -3,7 +3,7 @@ import type { Effort } from "@oh-my-pi/pi-catalog/effort";
 import { clampThinkingLevelForModel, getSupportedEfforts } from "@oh-my-pi/pi-catalog/model-thinking";
 import { formatModelStringWithRouting } from "@oh-my-pi/pi-coding-agent/config/model-resolver";
 import type { ConfiguredThinkingLevel } from "@oh-my-pi/pi-coding-agent/utils/render-utils";
-import { batch, computed, type KeyEvent, signal, type UiNode } from "@oh-my-pi/pi-tui";
+import { batch, computed, type KeyEvent, nativeRendering, signal, type UiNode } from "@oh-my-pi/pi-tui";
 import { installNativeStylesheet } from "@oh-my-pi/pi-tui/native/stylesheets";
 import type { TspPickerAction, TspPickerItem, TspPickerLevel, TspSpan, TspText } from "@oh-my-pi/pi-wire";
 
@@ -122,6 +122,7 @@ interface Entry {
 
 /** A searchable model picker with a thinking slider, as one node tree for the terminal and Tern. */
 export function modelPickerView(options: ModelPickerOptions): UiNode {
+  const native = nativeRendering();
   const entries: Entry[] = options.models.map((model) => {
     const id = formatModelStringWithRouting(model);
     return { id, model, haystack: `${id} ${model.name}`.toLowerCase() };
@@ -265,6 +266,10 @@ export function modelPickerView(options: ModelPickerOptions): UiNode {
     };
   };
 
+  const select = (id: string): void => {
+    if (view().ids.includes(id)) selected.set(id);
+  };
+
   return h("picker", {
     role: "switch-until.picker",
     title: TITLE,
@@ -306,10 +311,8 @@ export function modelPickerView(options: ModelPickerOptions): UiNode {
       setQuery(query.peek() + paste.text.replace(/\s+/g, " "));
       return true;
     },
-    onSelect: (id: string) => {
-      if (byId.has(id)) selected.set(id);
-    },
-    onActivate: (id: string) => pick(id),
+    onSelect: select,
+    onActivate: native ? select : pick,
     onAction: (act, event) => {
       switch (act) {
         case "pick":

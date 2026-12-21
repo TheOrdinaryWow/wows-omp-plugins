@@ -1,0 +1,10 @@
+click ".pk-row[data-v='openai/fixture-review']"
+wait 350
+click ".pk-row[data-v='openai/fixture-review']"
+wait 350
+shot row-selected
+# expect-layout div#pk-openai/fixture-review.pk-row.sel
+run ""
+wait 500
+shot goal
+# expect-layout div.sf.sf-editor

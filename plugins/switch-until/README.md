@@ -37,6 +37,8 @@ You need OMP 19.8.1 or newer and a judgment model behind OMP's `judge` role. The
 
 `/switch-until` asks three things in order: the model, the goal, and optional context. Cancel any step and the session stays as it was.
 
+In Tern, click or tap a model to select it and review its context limit and thinking levels. Choose **Switch** or press Enter to continue to the goal.
+
 To skip the picker, name the model after the command:
 
 ```text

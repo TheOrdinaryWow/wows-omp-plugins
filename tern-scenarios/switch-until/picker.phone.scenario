@@ -1,0 +1,8 @@
+touch tap 1 100 663
+wait 450
+shot row-selected
+# expect-layout div#pk-openai/fixture-review.pk-row.tp-press.sel
+touch tap 1 325 778
+wait 450
+shot goal
+# expect-layout div.sf.sf-input

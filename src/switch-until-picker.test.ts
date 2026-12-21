@@ -66,7 +66,7 @@ function open(columns: number, options: { contextTokens?: number; thinking?: Con
   });
   term = createTestTerminal(() => ({ layer: view }), { columns, rows: 40 });
   term.focus(view);
-  return { term, picked, screen: () => term?.screen().join("\n") ?? "" };
+  return { term, picked, view, screen: () => term?.screen().join("\n") ?? "" };
 }
 
 describe("switch-until model picker", () => {
@@ -143,6 +143,23 @@ describe("switch-until model picker", () => {
     expect(thinkingSlider(mini, ThinkingLevel.High)).toMatchObject({ steps: [], disabled: "GPT Mini Test does not reason" });
   });
 
+  test.each(["button", "enter"])("native row activation selects the model before committing via %s", (commit) => {
+    setNativeRenderingForTest(true);
+    try {
+      const { term, picked, view } = open(100);
+      const item = "anthropic/claude-opus-test";
+      view.handlers.onSelect?.(item, { type: "select", key: "", item });
+      view.handlers.onActivate?.(item, { type: "activate", key: "", item });
+      expect(view.props()).toMatchObject({ selected: item, level: { value: "off" } });
+      expect(picked.model).toBeUndefined();
+      if (commit === "enter") term.press("enter");
+      else view.handlers.onAction?.("pick", { type: "action", key: "", act: "pick", mods: [] });
+      expect(picked.model).toBe(opus);
+    } finally {
+      setNativeRenderingForTest(false);
+    }
+  });
+
   test.each([false, true])(
     "mounts the bare picker, as an overlay only in the terminal, and retires it on close (native: %s)",
     async (native) => {
@@ -160,6 +177,7 @@ describe("switch-until model picker", () => {
             mounted = { root, options };
             expect(root.disposed).toBe(false);
             root.handlers.onActivate?.("anthropic/claude-opus-test", { type: "activate", key: "", item: "anthropic/claude-opus-test" });
+            if (native) root.handlers.onAction?.("pick", { type: "action", key: "", act: "pick", mods: [] });
             return promise;
           },
         },

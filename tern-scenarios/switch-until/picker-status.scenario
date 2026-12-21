@@ -3,7 +3,7 @@ wait 700
 shot active-status
 # expect-layout div.sf-ov-body
 # expect-layout div.sf-kv
-key Escape
+click ".sf-ov-end button.sf-button"
 wait 400
 run "/switch-until cancel"
 plugins expect "Switch-until cancelled"
@@ -12,16 +12,4 @@ wait 700
 shot last-status
 # expect-layout div.sf-ov-body
 # expect-layout div.sf-kv
-key Escape
-wait 400
-run "/switch-until"
-wait 500
-key Escape
-wait 200
-key Enter
-wait 500
-shot picker
-# expect-layout div.pk-title
-# expect-layout span.sub
-# expect-layout button.pk-btn
-key Escape
+click ".sf-ov-end button.sf-button"

@@ -37,6 +37,8 @@ omp plugin install switch-until@wows-omp-plugins
 
 `/switch-until` 依次询问三件事：模型、目标、可选的补充说明。任何一步取消，会话都保持原样。
 
+在 Tern 中，点击或轻点模型即可选中，并查看上下文上限和思考档位。选择 **Switch** 或按 Enter 继续填写目标。
+
 想跳过选择器，就在命令后面直接写模型：
 
 ```text
