@@ -353,6 +353,36 @@ describe("console layout and lifetime", () => {
     expect(labels.selectedReference).toBe("plugins/example/src/index.ts:80-88");
   });
 
+  test("native Backspace preserves the range, reopening Source reveals it again, and Escape closes", async () => {
+    setNativeRenderingForTest(true);
+    try {
+      const choices: ConsoleResult[] = [];
+      const controller = new FindResultsController(report({ previewMode: "full-file" }), reader, true);
+      controller.onAction = (choice) => choices.push(choice);
+      const console = new FindConsole(controller, screen(120, 30));
+      const root = createRoot(() => console.view());
+      await Promise.resolve();
+      console.pick("range-1", true, true);
+      const source = described(root);
+      expect(source.find((node) => node.key?.endsWith("mobile-pages"))?.p?.active).toBe("source");
+      const revealed = source.find((node) => node.k === "code" && node.reveal);
+      expect(revealed?.p?.marks).toContainEqual({ line: 80, tone: "accent" });
+      expect(console.key(press("backspace"))).toBe(true);
+      expect(described(root).find((node) => node.key?.endsWith("mobile-pages"))?.p?.active).toBe("results");
+      expect(controller.selectedReference).toBe("plugins/example/src/index.ts:80-88");
+      expect(console.key(press("backspace"))).toBe(false);
+      expect(choices).toEqual([]);
+      console.pick("source", true, true);
+      const restored = described(root).find((node) => node.k === "code" && node.reveal);
+      expect(restored?.p?.marks).toContainEqual({ line: 80, tone: "accent" });
+      expect(restored?.reveal).not.toEqual(revealed?.reveal);
+      expect(console.key(press("escape"))).toBe(true);
+      expect(choices).toMatchObject([{ action: "close", state: { range: 1 } }]);
+    } finally {
+      setNativeRenderingForTest(false);
+    }
+  });
+
   test("a closed console stops following the terminal size", async () => {
     const rows = signal(36);
     const controller = new FindResultsController(report(), reader, true);

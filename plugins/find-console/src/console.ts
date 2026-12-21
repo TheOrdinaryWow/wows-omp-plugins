@@ -169,6 +169,10 @@ export class FindConsole {
       case "end":
         this.controller.select(this.controller.entries.length - 1);
         return true;
+      case "backspace":
+        if (!nativeRendering() || this.#nativePage === "results") return false;
+        this.#show("results");
+        return true;
       case "left":
       case "shift+tab":
         actions.previousRange();
@@ -257,6 +261,7 @@ export class FindConsole {
   #show(page: NativePage): void {
     if (this.#nativePage === page) return;
     this.#nativePage = page;
+    if (page === "source") this.#focus++;
     this.#changed();
   }
 

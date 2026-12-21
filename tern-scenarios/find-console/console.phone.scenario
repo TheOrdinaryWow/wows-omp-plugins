@@ -10,3 +10,18 @@ click ".find-console-page-switch .sf-tab:nth-child(3)"
 settle [data-role="find-console.range"] .sf-item.sel
 shot ranges
 # expect-layout sf-item.sel
+tap .find-console-console-layout-back button
+settle .find-console-page-switch .sf-tab:nth-child(1).on
+settle .find-console-console-layout-list .sf-item.sel
+shot back-to-results
+# expect-layout sf-item.sel
+tap .find-console-page-switch .sf-tab:nth-child(2)
+settle .find-console-range-controls
+settle-gone [data-role='omp.composer.line'] .sf-editor:not(.empty)
+shot source-reopened
+# expect-layout find-console-range-controls
+tap .find-console-insert button
+settle-gone .find-console-results
+settle [data-role='omp.composer.line'] .sf-editor:not(.empty)
+shot range-inserted
+# expect-layout sf-editor
