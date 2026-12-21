@@ -1,15 +1,12 @@
-/**
- * Native nodes for text written for the model, so a user who opens it reads it formatted: Markdown tables become
- * native tables whose later columns hide first in a narrow card, embedded JSON becomes an indented code block, runs of
- * `Label: value` lines become an aligned field grid, and the remaining lines keep their breaks.
- */
-import type { UiNode } from "@oh-my-pi/pi-tui";
+import { nativeRendering, type UiNode } from "@oh-my-pi/pi-tui";
 import type { TspSpan } from "@oh-my-pi/pi-wire";
 
 import { h, kv, span } from "#src/tsp.ts";
 
 const TABLE_LINE = /^\s*\|.*\|\s*$/;
 const SEPARATOR_CELL = /^:?-{3,}:?$/;
+const STATE_COLUMN = /\b(?:status|state|verdict|outcome|result|severity)\b/i;
+const EVIDENCE_COLUMN = /\b(?:evidence|proof|checks?|verification)\b/i;
 
 /** Cells of a Markdown table line; `\|` stays inside its cell. */
 function cells(line: string): string[] {
@@ -23,13 +20,15 @@ function cells(line: string): string[] {
 function table(lines: readonly string[]): UiNode {
   const [header = [], ...body] = lines.map(cells);
   const rows = body.filter((row) => !row.every((cell) => SEPARATOR_CELL.test(cell)));
+  const native = nativeRendering();
+  const evidence = native ? header.findIndex((head) => EVIDENCE_COLUMN.test(head)) : -1;
   return h("table", {
     cols: header.map((head, index) => ({
       id: String(index),
       head,
       truncate: "end",
-      priority: header.length - index,
-      ...(index === 0 ? { grow: 1 } : {}),
+      priority: native && (STATE_COLUMN.test(head) || EVIDENCE_COLUMN.test(head)) ? header.length * 2 - index : header.length - index,
+      ...(index === (evidence === -1 ? 0 : evidence) ? { grow: 1 } : {}),
     })),
     rows: rows.map((row, index) => ({
       id: String(index),
@@ -57,16 +56,29 @@ function closing(line: string, start: number): number {
   return -1;
 }
 
-/** The first parseable JSON object embedded in the line, with the text around it. */
-function embeddedJson(line: string): { before: string; value: unknown; after: string } | undefined {
-  for (let start = line.indexOf("{"); start !== -1; start = line.indexOf("{", start + 1)) {
+function embeddedJson(line: string): { before: string; raw: string; value: unknown; after: string } | undefined {
+  for (const match of line.matchAll(/[[{]/g)) {
+    const start = match.index;
     const end = closing(line, start);
     if (end === -1) continue;
+    const raw = line.slice(start, end + 1);
     try {
-      return { before: line.slice(0, start), value: JSON.parse(line.slice(start, end + 1)), after: line.slice(end + 1) };
+      return { before: line.slice(0, start), raw, value: JSON.parse(raw), after: line.slice(end + 1) };
     } catch {}
   }
   return undefined;
+}
+
+function jsonNodes(raw: string, value: unknown, key: number): UiNode[] {
+  if (!nativeRendering()) return [h("code", { text: JSON.stringify(value, null, 2), lang: "json" })];
+  return [
+    h("json", { key: `json-${key}`, value }),
+    h(
+      "section",
+      { key: `json-source-${key}`, head: "Raw source", collapsible: true, collapsed: true },
+      h("code", { text: raw, lang: "json" }),
+    ),
+  ];
 }
 
 /** `T13 acceptance: …`, `Delivery: direct`: a short label without sentence punctuation, then a value. */
@@ -104,6 +116,12 @@ function block(lines: readonly string[]): UiNode[] {
 }
 
 export function modelTextNodes(source: string): UiNode[] {
+  const jsonSource = source.trim().replace(/^```(?:json)?\s*\n([\s\S]*?)\n```$/i, "$1");
+  if (/^[[{]/.test(jsonSource)) {
+    try {
+      return jsonNodes(jsonSource, JSON.parse(jsonSource), 0);
+    } catch {}
+  }
   const out: UiNode[] = [];
   let pending: string[] = [];
   const flush = () => {
@@ -133,7 +151,7 @@ export function modelTextNodes(source: string): UiNode[] {
     const call = json.before.endsWith("(") && json.after.startsWith(")");
     pending.push(call ? json.before.slice(0, -1) : json.before);
     flush();
-    out.push(h("code", { text: JSON.stringify(json.value, null, 2), lang: "json" }));
+    out.push(...jsonNodes(json.raw, json.value, index));
     lines.splice(index + 1, 0, json.after.replace(/^[).,;:]*\s*/, ""));
   }
   flush();
