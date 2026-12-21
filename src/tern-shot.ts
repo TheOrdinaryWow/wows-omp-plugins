@@ -19,6 +19,7 @@ Use Tern commands such as run "/snippets", type "/roadmap", click
 that mounts an asynchronous custom view, and shot NAME. Scenarios using settle
 run through Tern's live headless control server and wait for a visible selector.
 Use settle-gone SELECTOR to wait until the selector has no visible matches.
+Use settle-file-line ["path", "line"] to wait for a line in a scratch workspace file.
 Use submit "/command args" to paste into the native composer and press its send control.
 A comment '# expect-layout PATH' after a shot requires a visible element
 whose layout path contains PATH.
@@ -250,7 +251,7 @@ async function main(): Promise<void> {
             if (await Bun.file(seed).exists()) await run(["/bin/bash", seed], context, join(output, `seed-${theme}.log`));
             await writeLauncher(omp, context, scenario.persistSession, scenario.session);
             await mkdir(staging);
-            if (/^\s*(?:settle|settle-gone|submit)(?:\s|$)/m.test(script)) {
+            if (/^\s*(?:settle|settle-gone|settle-file-line|submit)(?:\s|$)/m.test(script)) {
               await runSettledScenario(tern, script, staging, viewport, theme, context, log);
             } else {
               const scriptFile = join(root, `${scenario.name}.txt`);

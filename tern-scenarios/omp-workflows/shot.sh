@@ -3,6 +3,7 @@ set -euo pipefail
 
 scenarios=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 repo=$(cd -- "$scenarios/../.." && pwd)
+out=${TERN_SHOT_OUT:-$repo/.tern-shots/omp-workflows}
 scratch=$(mktemp -d "${TMPDIR:-/tmp}/tern-omp-workflows.XXXXXX")
 trap 'rm -rf -- "$scratch"' EXIT
 fixtures="$scratch/app/tern-plugins/fixtures"
@@ -39,5 +40,5 @@ for device in "${devices[@]}"; do
     *) printf 'Unknown device: %s\n' "$device" >&2; exit 2 ;;
   esac
   cp "$scenarios/$device.scenario" "$scratch/$device.txt"
-  tern shot "$scratch/$device.txt" --out "$repo/.tern-shots/omp-workflows/$device" --flat --size "$dimensions" --theme both "$scratch/terminal-integration"
+  tern shot "$scratch/$device.txt" --out "$out/$device" --flat --size "$dimensions" --theme both "$scratch/terminal-integration"
 done

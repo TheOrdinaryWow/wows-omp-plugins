@@ -1,12 +1,15 @@
 key Enter
 settle .roadmap-console-layout-back button
+settle-file-line ["docs/roadmap/01-launch/stages/01-checkout.md", "target: null"]
 shot preview-detail
 # expect-layout roadmap-console-layout-back
 click ".roadmap-console-layout-back button"
 settle .roadmap-console-layout-list .sf-item
 shot preview-back
 # expect-layout roadmap-console-layout-list
+settle-file-line ["docs/roadmap/01-launch/stages/01-checkout.md", "target: null"]
 click ".roadmap-console-layout-actions button.accent"
 settle-gone .roadmap-console-layout
+settle-file-line ["docs/roadmap/01-launch/stages/01-checkout.md", "target: \"2030-06-15\""]
 shot written
 # expect-layout sf-card-body

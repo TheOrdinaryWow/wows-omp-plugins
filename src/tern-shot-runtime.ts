@@ -99,6 +99,10 @@ export async function runSettledScenario(
         const selector = waitFor[2];
         const expected = waitFor[1] === "settle";
         await until(async () => ((await tree(selector)).count ?? 0) > 0 === expected, line);
+      } else if (line.startsWith("settle-file-line ")) {
+        const [path, expected] = JSON.parse(line.slice("settle-file-line ".length)) as [string, string];
+        const file = Bun.file(join(context.cwd, path));
+        await until(async () => (await file.text()).split(/\r?\n/).includes(expected), line);
       } else if (line.startsWith("submit ")) {
         const command = JSON.parse(line.slice(7)) as string;
         const escaped = command.replaceAll("\\", "\\\\").replaceAll('"', '\\"');
