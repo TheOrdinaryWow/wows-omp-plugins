@@ -91,7 +91,7 @@ After accepting, rejecting, deprecating, adding a note or running the check, the
 
 The `/adr init` preview looks the same, with the files on the left. Shift+W writes them, Esc declines.
 
-In [Tern](https://docs.stencil.so/tern/), the console has a search field, a status filter and action menus. On a wide pane the list and record appear side by side. On a phone or narrow pane, select a decision or preview file to read it, then use Back to return to the list. The write preview keeps Write and Cancel available. Use Open ADR on receipts and tool cards to reopen a decision for reading in Tern or the terminal.
+In [Tern](https://docs.stencil.so/tern/), the console has a search field, a status filter and action menus. On a wide pane the list and record appear side by side. On a phone or narrow pane, select a decision or preview file to read it, then use Back to return to the list. The write preview keeps Write and Cancel available. The agent's ADR tool calls show as readable cards in the terminal and in Tern; use Open ADR on receipts and tool cards to reopen a decision for reading.
 
 ### What the agent does
 
