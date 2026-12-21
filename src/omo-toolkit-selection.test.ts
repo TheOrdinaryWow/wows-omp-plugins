@@ -34,6 +34,7 @@ function protocolFor(taskDescription: string | undefined, activeTools = ["read",
     logger: { warn() {} },
     zod: z,
     registerCommand() {},
+    registerMessageRenderer() {},
     registerTool() {},
     on(event: string, registered: BeforeAgentStart) {
       if (event === "before_agent_start") handler = registered;
