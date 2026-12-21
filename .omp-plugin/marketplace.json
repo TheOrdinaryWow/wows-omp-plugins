@@ -81,7 +81,7 @@
     {
       "name": "omp-herdr-dag",
       "source": "./omp-herdr-dag",
-      "description": "Live todo, plan, Atlas DAG and subagent views in a Herdr side pane",
+      "description": "Live todo, plan, Atlas and subagent dependency graphs in Tern, terminals and Herdr",
       "version": "0.7.9",
       "author": {
         "name": "TheOrdinaryWow"
