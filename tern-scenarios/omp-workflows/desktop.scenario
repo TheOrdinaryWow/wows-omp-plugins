@@ -30,6 +30,9 @@ plugins expect "Verify package install"
 shot atlas-detail
 key Down
 shot atlas-scrolled
+move 500 550
+wheel 0 1800
+shot atlas-detail-end
 key PageDown
 plugins expect "Release task 13"
 shot atlas-next-page

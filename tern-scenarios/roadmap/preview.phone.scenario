@@ -6,6 +6,11 @@ shot preview-detail
 # expect-layout 44x44 roadmap-console-layout-back>button.sf.sf-button
 # expect-layout 44x44 roadmap-console-layout-actions.roadmap-console-layout-show-detail>button.sf.sf-button.accent
 # expect-layout 58x44 .sf-ov-end>button.sf.sf-button
+move 190 545
+wheel 0 1800
+shot preview-detail-end
+# expect-layout 44x44 roadmap-console-layout-back>button.sf.sf-button
+# expect-layout 44x44 roadmap-console-layout-actions.roadmap-console-layout-show-detail>button.sf.sf-button.accent
 click ".roadmap-console-layout-back button"
 settle .roadmap-console-layout-list .sf-item
 shot preview-back

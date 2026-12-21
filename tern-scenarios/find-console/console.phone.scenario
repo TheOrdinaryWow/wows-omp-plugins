@@ -2,6 +2,11 @@ click ".find-console-console-layout-list .sf-item:nth-child(1)"
 settle .find-console-range-controls
 shot source-phone
 # expect-layout find-console-console-layout-back
+move 190 560
+wheel 0 1800
+shot source-phone-end
+# expect-layout find-console-console-layout-back
+# expect-layout find-console-insert
 click ".find-console-range-controls .sf-button:last-child"
 settle .find-console-range-controls
 shot next-range
