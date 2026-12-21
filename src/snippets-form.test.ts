@@ -21,6 +21,11 @@ afterEach(() => {
   for (const terminal of terminals.splice(0)) terminal.dispose();
 });
 
+function requireValue<T>(value: T | undefined, message: string): T {
+  if (value === undefined) throw new Error(message);
+  return value;
+}
+
 function mount(options: Partial<SnippetFormOptions> = {}, { columns = 80, native = false } = {}) {
   const results: Array<SnippetDraft | undefined> = [];
   const form = new SnippetForm(
@@ -186,23 +191,32 @@ test("Tern: a centered sheet whose fields take edits and focus, scope tabs and S
 test("Tern moves the actual text focus before typing after a pointer or keyboard focus change", () => {
   const { form, term, press, results } = mount({}, { native: true });
   const surface = createSurface(() => ({ layer: form.node }));
-  const active = form.node.children()[0]!;
-  const key = active
-    .children()[0]!
-    .children()
-    .find((node) => node.kind === "input")!;
-  const bodyGroup = active.children().find((node) => node.key() === "body")!;
-  const body = bodyGroup.children().find((node) => node.kind === "editor")!;
+  const active = requireValue(form.node.children()[0], "native form frame is missing");
+  const key = requireValue(
+    active
+      .children()[0]
+      ?.children()
+      .find((node) => node.kind === "input"),
+    "native key input is missing",
+  );
+  const bodyGroup = requireValue(
+    active.children().find((node) => node.key() === "body"),
+    "native body group is missing",
+  );
+  const body = requireValue(
+    bodyGroup.children().find((node) => node.kind === "editor"),
+    "native body editor is missing",
+  );
   const reconciler = new Reconciler(surface, "test", { cols: () => 100, rows: () => 40, hasFeature: () => false }, () => {});
   const focusId = () => reconciler.reconcile().ops.find(([op]) => op === "focus")?.[1];
   try {
     surface.focus(active);
     term.focus(active);
-    expect(focusId()).toBe(reconciler.idOf(key)!);
+    expect(focusId()).toBe(reconciler.idOf(key));
     press('"captured-note"');
 
     bubbleEvent([form.node, active, bodyGroup, body], { type: "focus", key: "body" });
-    expect(focusId()).toBe(reconciler.idOf(body)!);
+    expect(focusId()).toBe(reconciler.idOf(body));
     press('"Body only"', "backspace", '"y"');
 
     press("tab");

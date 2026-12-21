@@ -63,6 +63,11 @@ function nodes(root: UiNode): UiNode[] {
 }
 
 const byKey = (root: UiNode, key: string) => nodes(root).find((node) => node.key() === key);
+
+const requireNode = (node: UiNode | undefined, message: string): UiNode => {
+  if (node === undefined) throw new Error(message);
+  return node;
+};
 const props = (node: UiNode | undefined) => (node?.props() ?? {}) as Record<string, unknown>;
 const items = (root: UiNode, key: string) => byKey(root, key)?.children() ?? [];
 const actions = (root: UiNode) =>
@@ -206,7 +211,7 @@ test("focused native search accepts uppercase IDs and caret edits without openin
   const backend = new NativeBackend({ surface });
   const send = (id: string, text?: string) => backend.dispatch({ type: "key", key: key(id, text) });
   try {
-    surface.focus(byKey(view.root, "search")!);
+    surface.focus(requireNode(byKey(view.root, "search"), "native search node is missing"));
     for (const char of "ADR-0001") send(/[A-Z]/.test(char) ? `shift+${char.toLowerCase()}` : char, char);
     expect(results).toEqual([]);
     expect(props(byKey(view.root, "search")).text).toBe("ADR-0001");
