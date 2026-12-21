@@ -56,11 +56,6 @@ export function keyProblem(key: string, scope: SnippetScope, taken: KeyTaken, or
 type TextId = "key" | "description" | "body";
 type FieldId = TextId | "scope" | "save" | "cancel";
 
-/**
- * New/edit form for one snippet: Key, Scope, Description and Body stacked, then Save and Cancel. Keys reach the
- * form, which edits the focused field; Tern edits arrive per field. `done` receives the draft on Save, undefined on
- * Cancel.
- */
 export class SnippetForm {
   readonly node: UiNode;
   readonly #order: readonly FieldId[];
@@ -244,18 +239,21 @@ export class SnippetForm {
 
   #scopeControl(): UiNode {
     const dir = () => [span(this.options.dirs[this.#scope()], "dim")];
-    if (this.options.original) return h("text", { spans: () => [span(`  ${SCOPE_LABEL[this.#scope()]}  `), ...dir()], truncate: "middle" });
+    const path = () => this.options.dirs[this.#scope()];
+    if (this.options.original) {
+      return h("text", { spans: () => [span(`  ${SCOPE_LABEL[this.#scope()]}  `), ...dir()], truncate: "middle", title: path });
+    }
     return h(
       "row",
       { gap: "md", align: "center" },
-      h("text", { spans: () => [span(this.#focus() === "scope" ? "› " : "  ", "accent")] }),
+      this.env.native ? undefined : h("text", { spans: () => [span(this.#focus() === "scope" ? "› " : "  ", "accent")] }),
       h("tabs", {
         items: SCOPES.map((scope) => ({ id: scope, label: SCOPE_LABEL[scope] })),
         active: () => this.#scope(),
         variant: "segmented",
         onSelect: (scope) => this.pickScope(scope),
       }),
-      h("text", { spans: dir, truncate: "middle", grow: 1 }),
+      h("text", { spans: dir, truncate: "middle", title: path, grow: 1, shrink: 1, min: { w: 0 } }),
     );
   }
 
@@ -305,22 +303,26 @@ export class SnippetForm {
       ),
       group(
         "body",
-        this.#label("body", "Body", () => notes(!native && BODY_HINT, this.#focus() === "body" && "Enter adds a line")),
+        this.#label("body", "Body", () => notes(!native && BODY_HINT, !native && this.#focus() === "body" && "Enter adds a line")),
         h("editor", { ...this.#control("body"), ...(native ? { placeholder: BODY_HINT } : {}), maxLines: BODY_ROWS }),
       ),
-      h(
-        "row",
-        { key: "actions", gap: "sm", justify: "end" },
-        h("button", { text: "Cancel", keys: ["escape"], on: () => this.#focus() === "cancel", actions: { click: "cancel" } }),
-        h("button", {
-          text: "Save",
-          keys: ["ctrl", "s"],
-          variant: "primary",
-          on: () => this.#focus() === "save",
-          actions: { click: "save" },
-        }),
-      ),
-      h("text", { spans: () => this.#hints(), wrap: "word" }),
+    );
+    const actions = h(
+      "row",
+      { key: native ? "end" : "actions", gap: "sm", justify: "end" },
+      h("button", {
+        text: "Cancel",
+        keys: native ? undefined : ["escape"],
+        on: () => this.#focus() === "cancel",
+        actions: { click: "cancel" },
+      }),
+      h("button", {
+        text: "Save",
+        keys: native ? undefined : ["ctrl", "s"],
+        variant: "primary",
+        on: () => this.#focus() === "save",
+        actions: { click: "save" },
+      }),
     );
     const head = original ? `Edit ${original.key}` : "New snippet";
     const handlers = {
@@ -328,8 +330,12 @@ export class SnippetForm {
       onPaste: (paste: PasteEvent) => this.paste(paste),
       onAction: (act: string) => this.run(act),
     };
-    return this.env.native
-      ? h("overlay", { size: "md", anchor: "center", modal: true, head, role: "omp.overlay.snippets.form", ...handlers }, content)
-      : h("card", { head: [span(head, "strong accent")], ...handlers }, content);
+    return native
+      ? h("overlay", { size: "md", anchor: "center", modal: true, head, role: "omp.overlay.snippets.form", ...handlers }, content, actions)
+      : h(
+          "card",
+          { head: [span(head, "strong accent")], ...handlers },
+          h("col", { gap: "sm" }, content, actions, h("text", { spans: () => this.#hints(), wrap: "word" })),
+        );
   }
 }

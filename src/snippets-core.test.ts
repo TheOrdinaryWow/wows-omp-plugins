@@ -244,6 +244,7 @@ test("headless input reports invalid settings once per session without expanding
     const notices = [];
     snippets({
       setLabel() {}, registerCommand() {},
+      registerLinkScheme() {}, registerMessageRenderer() {},
       on(name, handler) { hooks.set(name, handler); },
       sendMessage(message) { notices.push(message); }
     });

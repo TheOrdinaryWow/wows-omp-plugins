@@ -1,0 +1,12 @@
+run "/snippets list"
+wait 900
+shot list
+# expect-layout button.sf.sf-button
+window-focus on
+wait 300
+click "button[aria-label^='Open standup']"
+wait 1000
+shot preview
+# expect-layout div.pk-pv-slot
+# expect-layout div#pk-global:standup.pk-row.sel
+key Escape

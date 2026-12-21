@@ -1,0 +1,22 @@
+run "/snippets"
+wait 500
+window-focus on
+shot picker
+# expect-layout button.pk-btn.primary
+type "N"
+wait 500
+shot form-open
+# expect-layout div.sf.sf-overlay
+click ".sf-overlay .sf-input"
+type "captured-note"
+click ".sf-overlay .sf-editor"
+type "The form saves this note."
+wait 350
+shot edit
+# expect-layout div.sf-ov-end
+# expect-layout button.sf.sf-button
+click ".sf-ov-end button.accent"
+wait 400
+shot saved
+# expect-layout :captured-note.pk-row.sel
+key Escape

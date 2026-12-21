@@ -89,6 +89,8 @@ Uppercase S, E, D, P, X and N work as the Shift shortcuts; any other uppercase l
 
 Shift+N and Shift+E open a form with four fields: Key, Scope (Global or Workspace), Description (one optional line) and Body (the text itself). The form writes the file for you, frontmatter included. Tab and Shift+Tab move between fields, Enter in Body adds a line, Ctrl+S saves and Esc cancels. The key is checked as you type, and a key already used in the chosen scope shows an error. When you edit, the scope cannot be changed. Renaming a snippet keeps its pin, disabled flag and use count.
 
+In Tern, Save and Cancel stay at the top of the form while you edit.
+
 ### Commands
 
 | Command | What it does |
@@ -96,7 +98,7 @@ Shift+N and Shift+E open a form with four fields: Key, Scope (Global or Workspac
 | `/snippets` | Open the console |
 | `/snippets <key>` | Put the snippet into the editor |
 | `/snippets send <key>` | Send the snippet as your message |
-| `/snippets list` | Post the list of snippets as a message |
+| `/snippets list` | Post the list of snippets with links to open each one in the console |
 
 These commands only find enabled snippets that are not shadowed. `send` and `list` are commands, so a snippet named `send` or `list` cannot be reached this way; rename it.
 

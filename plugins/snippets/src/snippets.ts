@@ -1,10 +1,21 @@
 import type { ExtensionAPI, ExtensionContext } from "@oh-my-pi/pi-coding-agent";
+import { nativeRendering } from "@oh-my-pi/pi-tui";
+import { installNativeStylesheet } from "@oh-my-pi/pi-tui/native/stylesheets";
 
-import { runSnippetCommand, snippetArgumentCompletions } from "#src/command.ts";
+import { openSnippetLink, runSnippetCommand, type SnippetCommandDeps, snippetArgumentCompletions } from "#src/command.ts";
 import { SnippetHighlights } from "#src/highlight.ts";
+import { LIST_TYPE, type SnippetList, snippetListCard } from "#src/list-card.ts";
 import { expandSnippets, triggerWord } from "#src/matching.ts";
 import { readSnippetSettings } from "#src/settings.ts";
 import { SnippetStore } from "#src/store.ts";
+
+installNativeStylesheet(
+  "snippets-picker",
+  `.sf-picker[data-role="snippets.picker"].pv-below > .pk-sheet > .pk-body > .pk-center > .pk-pv {
+    display: flex;
+    overscroll-behavior: contain;
+  }`,
+);
 
 export default function snippets(pi: ExtensionAPI): void {
   pi.setLabel("Snippets");
@@ -13,6 +24,7 @@ export default function snippets(pi: ExtensionAPI): void {
   const settingsWarnings = new Set<string>();
   const storeWarnings = new Map<string, Set<string>>();
   let currentStore: SnippetStore | undefined;
+  let interactive: ExtensionContext | undefined;
 
   const warn = (ctx: ExtensionContext, content: string): void => {
     if (ctx.hasUI) ctx.ui.notify(content, "warning");
@@ -53,13 +65,45 @@ export default function snippets(pi: ExtensionAPI): void {
     return { store, settings };
   };
 
+  const commandDeps = (ctx: ExtensionContext, store: SnippetStore): SnippetCommandDeps => ({
+    store,
+    settings: () => readSnippetSettings(ctx.cwd),
+    send: (text) => pi.sendUserMessage(text),
+    message: (content, details) =>
+      pi.sendMessage({
+        customType: details ? LIST_TYPE : "wows-omp-snippets.notice",
+        content,
+        details,
+        display: true,
+        attribution: "agent",
+      }),
+    changed: async () => {
+      await reload(ctx);
+    },
+  });
+
+  pi.registerLinkScheme("snippet");
+  pi.on("link_activate", async ({ url }, ctx) => {
+    await openSnippetLink(ctx, commandDeps(ctx, storeFor(ctx.cwd)), url);
+  });
+  pi.registerMessageRenderer<SnippetList>(LIST_TYPE, ({ details }) => {
+    if (!nativeRendering() || !details) return undefined;
+    return snippetListCard(details, (url) => {
+      const ctx = interactive;
+      if (ctx) void openSnippetLink(ctx, commandDeps(ctx, storeFor(ctx.cwd)), url);
+    });
+  });
+
   pi.on("session_start", async (_event, ctx) => {
+    interactive = ctx;
     await reload(ctx);
   });
   pi.on("session_switch", async (_event, ctx) => {
+    interactive = ctx;
     await reload(ctx);
   });
   pi.on("session_shutdown", () => {
+    interactive = undefined;
     highlights.detach();
   });
   pi.on("input", async (event, ctx) => {
@@ -84,16 +128,9 @@ export default function snippets(pi: ExtensionAPI): void {
     description: "Browse, insert, send, and manage global or workspace text snippets",
     getArgumentCompletions: (prefix) => snippetArgumentCompletions(prefix, currentStore?.entries ?? []),
     async handler(args, ctx) {
+      interactive = ctx;
       const { store } = await reload(ctx);
-      await runSnippetCommand(args, ctx, {
-        store,
-        settings: () => readSnippetSettings(ctx.cwd),
-        send: (text) => pi.sendUserMessage(text),
-        message: (content) => pi.sendMessage({ customType: "wows-omp-snippets.notice", content, display: true, attribution: "agent" }),
-        changed: async () => {
-          await reload(ctx);
-        },
-      });
+      await runSnippetCommand(args, ctx, commandDeps(ctx, store));
     },
   });
 }

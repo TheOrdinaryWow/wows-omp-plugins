@@ -9,7 +9,13 @@ import type { UiNode } from "@oh-my-pi/pi-tui";
 import { createTestTerminal } from "@oh-my-pi/pi-tui/testing/terminal";
 import { loadThemeSync } from "@oh-my-pi/pi-tui/theme/loader";
 
-import { runSnippetCommand, type SnippetCommandDeps, snippetArgumentCompletions } from "../plugins/snippets/src/command.ts";
+import {
+  openSnippetLink,
+  runSnippetCommand,
+  type SnippetCommandDeps,
+  snippetArgumentCompletions,
+} from "../plugins/snippets/src/command.ts";
+import { parseSnippetUrl, snippetUrl } from "../plugins/snippets/src/list-card.ts";
 import type { SnippetSettings } from "../plugins/snippets/src/settings.ts";
 import { formatSnippetSource } from "../plugins/snippets/src/snippet.ts";
 import { SnippetStore } from "../plugins/snippets/src/store.ts";
@@ -364,6 +370,45 @@ test("no-UI forms report via displayed messages, include problems, refuse editor
   expect(run.messages.at(-1)).toMatch(/kyc.*workspace, 1 use/);
   expect(run.notifications).toEqual([]);
   expect(run.options).toEqual([]);
+});
+
+test("a list link opens the exact scope without inserting or counting a use", async () => {
+  const { store } = await fixture();
+  const run = scripted(store, { keys: [["escape"], ["escape"]] });
+  await runSnippetCommand("list", run.ctx, run.deps);
+  const urls = Array.from(run.messages[0]?.matchAll(/\]\((snippet:[^)]+)\)/g) ?? [], (match) => match[1] ?? "");
+  const global = urls.find((url) => parseSnippetUrl(url, store.workspaceDir)?.scope === "global" && url.endsWith("/kyc"));
+  const workspace = urls.find((url) => parseSnippetUrl(url, store.workspaceDir)?.scope === "workspace");
+  expect(global).toBeDefined();
+  expect(workspace).toBeDefined();
+  await openSnippetLink(run.ctx, run.deps, global ?? "");
+  await openSnippetLink(run.ctx, run.deps, workspace ?? "");
+  expect(run.frames[0]).toContain("Global questionnaire");
+  expect(run.frames[1]).toContain("Workspace questionnaire");
+  expect(run.pasted).toEqual([]);
+  expect(store.entries.map(({ uses }) => uses)).toEqual([0, 0, 0]);
+});
+
+test("snippet URLs reject other workspaces, malformed keys and extra URL components", () => {
+  const dir = "/repo (work)/例/.omp/snippets";
+  const url = snippetUrl({ scope: "workspace", key: "hello_1" }, dir);
+  expect(parseSnippetUrl(url, dir)).toEqual({ scope: "workspace", key: "hello_1" });
+  expect(parseSnippetUrl(url, `${dir}-other`)).toBeUndefined();
+  expect(parseSnippetUrl("snippet:global/hello_1", dir)).toEqual({ scope: "global", key: "hello_1" });
+  for (const bogus of [
+    "other:global/hello_1",
+    "snippet:/global/hello_1",
+    "snippet:global/..",
+    "snippet:global/%2fetc",
+    "snippet:global/hello_1\n",
+    "snippet:global/hello_1?send=1",
+    "snippet:global/hello_1#send",
+    "snippet:global/hello_1/",
+    "snippet:workspace/hello_1",
+    `${url}/other`,
+    `${url}=`,
+  ])
+    expect(parseSnippetUrl(bogus, dir)).toBeUndefined();
 });
 
 test("completions offer subcommands and only enabled, non-shadowed keys, including send arguments", async () => {

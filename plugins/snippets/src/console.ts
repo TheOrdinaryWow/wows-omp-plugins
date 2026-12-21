@@ -520,11 +520,11 @@ export class SnippetConsole {
         spans: [span(snippet.key, "strong accent"), ...(snippet.description ? [span(`  ${snippet.description}`, "muted")] : [])],
         wrap: "word",
       }),
-      gap(),
+      this.env.native ? this.#body(snippet.body) : undefined,
+      this.env.native ? gap() : undefined,
       kv(fields),
-      gap(),
-      this.#body(snippet.body),
-      // Sets the key hints off from the body.
+      this.env.native ? undefined : gap(),
+      this.env.native ? undefined : this.#body(snippet.body),
       gap(),
     );
   }
@@ -538,6 +538,7 @@ export class SnippetConsole {
     return h(
       "picker",
       {
+        role: "snippets.picker",
         title: PLUGIN,
         noun: "snippets",
         icon: "clipboard",

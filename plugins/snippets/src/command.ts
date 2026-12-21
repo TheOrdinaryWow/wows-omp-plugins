@@ -1,6 +1,6 @@
 import { join } from "node:path";
 
-import type { ExtensionCommandContext, ExtensionCustomFactory, ExtensionCustomOptions } from "@oh-my-pi/pi-coding-agent";
+import type { ExtensionContext, ExtensionCustomFactory, ExtensionCustomOptions } from "@oh-my-pi/pi-coding-agent";
 import type { AutocompleteItem } from "@oh-my-pi/pi-coding-agent/autocomplete/autocomplete";
 import { createRoot, nativeRendering, type UiNode } from "@oh-my-pi/pi-tui";
 
@@ -14,6 +14,7 @@ import {
   snippetFields,
 } from "#src/console.ts";
 import { FORM_OVERLAY, KEY_HINT, type KeyTaken, keyProblem, type SnippetDraft, SnippetForm } from "#src/form.ts";
+import { parseSnippetUrl, type SnippetList, snippetUrl } from "#src/list-card.ts";
 import { triggerWord } from "#src/matching.ts";
 import type { SnippetSettings } from "#src/settings.ts";
 import { formatSnippetSource, type SnippetScope } from "#src/snippet.ts";
@@ -24,7 +25,7 @@ export interface SnippetCommandDeps {
   settings: () => Promise<SnippetSettings>;
   send: (text: string) => void;
   /** Posts a displayed session message; the only feedback channel when `hasUI` is false. */
-  message: (content: string) => void;
+  message: (content: string, list?: SnippetList) => void;
   changed: () => Promise<void>;
 }
 
@@ -52,7 +53,7 @@ function head(text: string): [string, string] {
 const errorText = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 /** Without a UI `notify` is dropped, so feedback becomes a displayed message. */
-function notice(ctx: ExtensionCommandContext, deps: SnippetCommandDeps, text: string, level: ConsoleMessage["level"]): void {
+function notice(ctx: ExtensionContext, deps: SnippetCommandDeps, text: string, level: ConsoleMessage["level"]): void {
   if (ctx.hasUI) ctx.ui.notify(text, level);
   else deps.message(level === "info" ? text : `Snippets ${level}: ${text}`);
 }
@@ -79,26 +80,39 @@ function marks(entry: SnippetEntry): string {
     .join(", ");
 }
 
-function listText(store: SnippetStore, settings: SnippetSettings): string {
+function postList(ctx: ExtensionContext, deps: SnippetCommandDeps, settings: SnippetSettings): void {
+  const { store } = deps;
   const shortcuts = settings.problem
     ? "shortcuts off (invalid trigger)"
     : settings.trigger
       ? `shortcuts ${triggerWord(settings, "key")}`
       : "shortcuts off";
-  const lines = [`Snippets: ${summary(store.entries)} · ${shortcuts}`];
-  for (const entry of store.entries) {
-    const trigger = triggerWord(settings, entry.key);
-    const uses = `${entry.uses} use${entry.uses === 1 ? "" : "s"}`;
-    lines.push(
-      `- ${entry.key}${trigger ? ` (${trigger})` : ""} [${marks(entry)}, ${uses}]${entry.description ? ` — ${entry.description}` : ""}`,
-    );
+  const list: SnippetList = {
+    summary: `${summary(store.entries)} · ${shortcuts}`,
+    items: store.entries.map((entry) => {
+      const trigger = triggerWord(settings, entry.key);
+      const uses = `${entry.uses} use${entry.uses === 1 ? "" : "s"}`;
+      return {
+        key: entry.key,
+        trigger,
+        label: `${marks(entry)}, ${uses}`,
+        description: entry.description,
+        url: snippetUrl(entry, store.workspaceDir),
+      };
+    }),
+    directories: store.entries.length ? undefined : [store.workspaceDir, store.globalDir],
+    problems: problemLines(store, settings),
+  };
+  const lines = [`Snippets: ${list.summary}`];
+  for (const { key, trigger, label, description, url } of list.items) {
+    const name = ctx.mode === "tui" ? `[\`${key}\`](${url})` : key;
+    lines.push(`- ${name}${trigger ? ` (${trigger})` : ""} [${label}]${description ? ` — ${description}` : ""}`);
   }
-  if (!store.entries.length)
-    lines.push("No snippets yet. Create one from /snippets, or add <key>.md files:", `- ${store.workspaceDir}`, `- ${store.globalDir}`);
-  const problems = problemLines(store, settings);
-  if (problems.length) lines.push("Problems:", ...problems.map((problem) => `- ${problem}`));
+  if (list.directories)
+    lines.push("No snippets yet. Create one from /snippets, or add <key>.md files:", ...list.directories.map((path) => `- ${path}`));
+  if (list.problems.length) lines.push("Problems:", ...list.problems.map((problem) => `- ${problem}`));
   lines.push(USAGE);
-  return lines.join("\n");
+  deps.message(lines.join("\n"), list);
 }
 
 function consoleEntries(store: SnippetStore, settings: SnippetSettings): ConsoleEntry[] {
@@ -118,7 +132,7 @@ function keyTaken(store: SnippetStore): KeyTaken {
 
 /** The key, re-asked until it is valid and free, and the scope of a new snippet. Undefined when cancelled. */
 async function dialogKey(
-  ctx: ExtensionCommandContext,
+  ctx: ExtensionContext,
   store: SnippetStore,
   original?: SnippetEntry,
 ): Promise<{ key: string; scope: SnippetScope } | undefined> {
@@ -151,7 +165,7 @@ async function dialogKey(
 }
 
 /** Host dialogs for clients without the form: key, scope, description, then the body alone. Undefined when any step is cancelled. */
-async function dialogDraft(ctx: ExtensionCommandContext, store: SnippetStore, original?: SnippetEntry): Promise<SnippetDraft | undefined> {
+async function dialogDraft(ctx: ExtensionContext, store: SnippetStore, original?: SnippetEntry): Promise<SnippetDraft | undefined> {
   const named = await dialogKey(ctx, store, original);
   if (!named) return undefined;
   const current = original?.description ?? "";
@@ -173,7 +187,7 @@ async function dialogDraft(ctx: ExtensionCommandContext, store: SnippetStore, or
  * so the root is what disposes the view's computations once it settles.
  */
 async function showView<T>(
-  ctx: ExtensionCommandContext,
+  ctx: ExtensionContext,
   build: (...args: Parameters<ExtensionCustomFactory<T>>) => UiNode,
   options?: ExtensionCustomOptions,
 ): Promise<T> {
@@ -193,7 +207,7 @@ async function showView<T>(
 }
 
 /** The new or edited snippet from the form (terminal and Tern) or from host dialogs (RPC, ACP). */
-async function snippetDraft(ctx: ExtensionCommandContext, store: SnippetStore, original?: SnippetEntry): Promise<SnippetDraft | undefined> {
+async function snippetDraft(ctx: ExtensionContext, store: SnippetStore, original?: SnippetEntry): Promise<SnippetDraft | undefined> {
   if (ctx.mode !== "tui" || typeof ctx.ui.custom !== "function") return dialogDraft(ctx, store, original);
   const options = {
     original,
@@ -208,7 +222,7 @@ async function snippetDraft(ctx: ExtensionCommandContext, store: SnippetStore, o
   );
 }
 
-async function createSnippet(ctx: ExtensionCommandContext, store: SnippetStore): Promise<Step> {
+async function createSnippet(ctx: ExtensionContext, store: SnippetStore): Promise<Step> {
   const draft = await snippetDraft(ctx, store);
   if (!draft) return info("No snippet created.");
   await store.write(draft.scope, draft.key, formatSnippetSource(draft.description, draft.body));
@@ -216,7 +230,7 @@ async function createSnippet(ctx: ExtensionCommandContext, store: SnippetStore):
 }
 
 /** A changed key renames the file (keeping its state), then changed text is written under the new key. */
-async function editSnippet(ctx: ExtensionCommandContext, store: SnippetStore, entry: SnippetEntry): Promise<Step> {
+async function editSnippet(ctx: ExtensionContext, store: SnippetStore, entry: SnippetEntry): Promise<Step> {
   const draft = await snippetDraft(ctx, store, entry);
   const unchanged = info(`${entry.key} was not changed.`);
   if (!draft) return unchanged;
@@ -231,7 +245,7 @@ async function editSnippet(ctx: ExtensionCommandContext, store: SnippetStore, en
   };
 }
 
-async function deleteSnippet(ctx: ExtensionCommandContext, store: SnippetStore, entry: SnippetEntry): Promise<Step> {
+async function deleteSnippet(ctx: ExtensionContext, store: SnippetStore, entry: SnippetEntry): Promise<Step> {
   const remove = `Delete ${entry.path}`;
   const picked = await ctx.ui.select(`Delete the ${entry.scope} snippet ${entry.key}?`, [remove, `Keep ${entry.key}`], { approval: true });
   if (picked !== remove) return info(`${entry.key} was kept.`);
@@ -241,7 +255,7 @@ async function deleteSnippet(ctx: ExtensionCommandContext, store: SnippetStore, 
 }
 
 /** Inserts or sends the body and counts one use. */
-async function use(ctx: ExtensionCommandContext, deps: SnippetCommandDeps, entry: SnippetEntry, how: "insert" | "send"): Promise<void> {
+async function use(ctx: ExtensionContext, deps: SnippetCommandDeps, entry: SnippetEntry, how: "insert" | "send"): Promise<void> {
   if (!entry.body) throw new Error(`Snippet ${entry.key} has an empty body.`);
   if (how === "insert") {
     if (!ctx.hasUI || !ctx.ui.supportsEditor)
@@ -258,7 +272,7 @@ async function use(ctx: ExtensionCommandContext, deps: SnippetCommandDeps, entry
 
 /** One state or file change for one snippet. */
 async function mutate(
-  ctx: ExtensionCommandContext,
+  ctx: ExtensionContext,
   store: SnippetStore,
   action: Exclude<EntryAction, "insert" | "send">,
   entry: SnippetEntry,
@@ -274,7 +288,7 @@ async function mutate(
 }
 
 /** Runs one menu action. Mutations reload the store and say where the selection belongs; failures become an error line. */
-async function act(ctx: ExtensionCommandContext, deps: SnippetCommandDeps, action: Action, entry?: SnippetEntry): Promise<Outcome> {
+async function act(ctx: ExtensionContext, deps: SnippetCommandDeps, action: Action, entry?: SnippetEntry): Promise<Outcome> {
   try {
     let step: Step;
     if (action === "new") step = await createSnippet(ctx, deps.store);
@@ -298,8 +312,8 @@ async function act(ctx: ExtensionCommandContext, deps: SnippetCommandDeps, actio
 }
 
 /** The console in the composer's place, like the host's own pickers; it re-opens with filter, search and selection after every mutation. */
-async function consoleMenu(ctx: ExtensionCommandContext, deps: SnippetCommandDeps): Promise<void> {
-  let state: ConsoleState = { query: "" };
+async function consoleMenu(ctx: ExtensionContext, deps: SnippetCommandDeps, selectedId?: string): Promise<void> {
+  let state: ConsoleState = { query: "", selectedId };
   let message: ConsoleMessage | undefined;
   for (;;) {
     const settings = await deps.settings();
@@ -327,7 +341,7 @@ async function consoleMenu(ctx: ExtensionCommandContext, deps: SnippetCommandDep
 }
 
 /** Host dialogs for clients that cannot mount the console (RPC, ACP): a snippet list, then its actions. */
-async function dialogMenu(ctx: ExtensionCommandContext, deps: SnippetCommandDeps): Promise<void> {
+async function dialogMenu(ctx: ExtensionContext, deps: SnippetCommandDeps): Promise<void> {
   const NEW = "New snippet…";
   let selectedId: string | undefined;
   for (;;) {
@@ -357,7 +371,7 @@ async function dialogMenu(ctx: ExtensionCommandContext, deps: SnippetCommandDeps
 }
 
 /** One snippet's actions; "View" opens its full text read-only and comes back here. */
-async function chooseAction(ctx: ExtensionCommandContext, entry: SnippetEntry, settings: SnippetSettings): Promise<Action | "back"> {
+async function chooseAction(ctx: ExtensionContext, entry: SnippetEntry, settings: SnippetSettings): Promise<Action | "back"> {
   const fields = snippetFields({ snippet: entry, trigger: triggerWord(settings, entry.key) }, []);
   const title = `${entry.key}${entry.description ? ` — ${entry.description}` : ""}\n${fields
     .filter(([label]) => label !== "Path")
@@ -392,16 +406,30 @@ function activeEntry(store: SnippetStore, key: string): SnippetEntry {
   throw new Error(`Unknown snippet ${key}. Run /snippets list for keys.`);
 }
 
-export async function runSnippetCommand(args: string, ctx: ExtensionCommandContext, deps: SnippetCommandDeps): Promise<void> {
+export async function openSnippetLink(ctx: ExtensionContext, deps: SnippetCommandDeps, url: string): Promise<void> {
+  if (!ctx.hasUI || ctx.mode !== "tui") return;
+  const target = parseSnippetUrl(url, deps.store.workspaceDir);
+  if (!target) return;
+  try {
+    await deps.store.load();
+    const id = idOf(deps.store, target.scope, target.key);
+    if (id) await consoleMenu(ctx, deps, id);
+    else notice(ctx, deps, `The ${target.scope} snippet ${target.key} no longer exists.`, "warning");
+  } catch (error) {
+    notice(ctx, deps, errorText(error), "error");
+  }
+}
+
+export async function runSnippetCommand(args: string, ctx: ExtensionContext, deps: SnippetCommandDeps): Promise<void> {
   const [word, rest] = head(args);
   try {
     if (!word) {
-      if (!ctx.hasUI) deps.message(listText(deps.store, await deps.settings()));
+      if (!ctx.hasUI) postList(ctx, deps, await deps.settings());
       else if (ctx.mode === "tui" && typeof ctx.ui.custom === "function") await consoleMenu(ctx, deps);
       else await dialogMenu(ctx, deps);
     } else if (word === "list") {
       if (rest) throw new Error(USAGE);
-      deps.message(listText(deps.store, await deps.settings()));
+      postList(ctx, deps, await deps.settings());
     } else if (word === "send") {
       if (!rest || /\s/.test(rest)) throw new Error("Usage: /snippets send <key>");
       await use(ctx, deps, activeEntry(deps.store, rest), "send");
