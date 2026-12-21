@@ -1,5 +1,5 @@
-import type { ExtensionContext } from "@oh-my-pi/pi-coding-agent";
-import { type KeyEvent, nativeRendering, signal } from "@oh-my-pi/pi-tui";
+import type { ExtensionContext, ExtensionCustomFactory } from "@oh-my-pi/pi-coding-agent";
+import { createRoot, type KeyEvent, nativeRendering, signal } from "@oh-my-pi/pi-tui";
 import { truncate, wrap } from "@oh-my-pi/pi-tui/text/width";
 import type { TspChecklistItem, TspTone } from "@oh-my-pi/pi-wire";
 
@@ -95,164 +95,186 @@ export async function showLoopInspection(ctx: ExtensionContext, view: LoopInspec
     await ctx.ui.editor(`${title} (read-only)`, inspectionText(view, goal, criterion));
     return;
   }
-  await ctx.ui.custom<void>(
-    (ui, _theme, _keys, done) => {
-      const native = nativeRendering();
-      const selection = signal({ goal, criterion });
-      const page = signal(0);
-      const cursor = signal(0);
-      const terminalReport = (goal?: LoopGoal, criterion?: LoopCriterion) => {
-        const items = criterion ? [] : (goal?.criteria ?? state?.goals ?? []);
-        const width = Math.max(18, ui.size().columns - 14);
-        const height = Math.max(3, ui.size().rows - 12 - Math.min(items.length, 5));
-        const lines = wrap(inspectionText(view, goal, criterion).replaceAll("\n\n", "\n"), width);
-        return { width, height, lines, count: Math.max(1, Math.ceil(lines.length / height)) };
-      };
-      const pick = (goal?: LoopGoal, criterion?: LoopCriterion) => {
-        selection.set({ goal, criterion });
-        page.set(0);
-        cursor.set(0);
-      };
-      const onKey = (key: KeyEvent): boolean => {
-        const { goal, criterion } = selection();
-        if (key.id === "escape") {
-          if (goal) pick(criterion ? goal : undefined);
-          else done();
-          return true;
-        }
-        if (native) return false;
-        const items = criterion ? [] : (goal?.criteria ?? state?.goals ?? []);
-        if (key.id === "pageUp" || key.id === "pageDown") {
-          const count = terminalReport(goal, criterion).count;
-          page.update((value) => Math.max(0, Math.min(count - 1, value + (key.id === "pageUp" ? -1 : 1))));
-          return true;
-        }
-        if (key.id === "up" || key.id === "down") {
-          cursor.update((value) => Math.max(0, Math.min(items.length - 1, value + (key.id === "up" ? -1 : 1))));
-          return true;
-        }
-        const item = key.id === "enter" ? items[cursor()] : undefined;
-        if (!item) return false;
-        if ("scenario" in item) pick(goal, item);
-        else pick(item);
+  const build: ExtensionCustomFactory<void> = (ui, _theme, _keys, done) => {
+    const native = nativeRendering();
+    const selection = signal({ goal, criterion });
+    const goalList = { page: signal(0), cursor: signal(Math.max(0, state?.goals.findIndex((item) => item === goal) ?? 0)) };
+    const criterionList = { page: signal(0), cursor: signal(Math.max(0, goal?.criteria.findIndex((item) => item === criterion) ?? 0)) };
+    const evidence = { page: signal(0), cursor: signal(0) };
+    const terminalReport = (goal?: LoopGoal, criterion?: LoopCriterion) => {
+      const items = criterion ? [] : (goal?.criteria ?? state?.goals ?? []);
+      const size = ui.size();
+      const width = Math.max(18, size.columns - 14);
+      const height = Math.max(3, size.rows - 12 - Math.min(items.length, 5));
+      const lines = wrap(inspectionText(view, goal, criterion).replaceAll("\n\n", "\n"), width);
+      return { width, height, lines, count: Math.max(1, Math.ceil(lines.length / height)) };
+    };
+    const pick = (goal: LoopGoal, criterion?: LoopCriterion) => {
+      const detail = criterion ? evidence : criterionList;
+      detail.page.set(0);
+      detail.cursor.set(0);
+      selection.set({ goal, criterion });
+    };
+    const back = () => {
+      const { goal, criterion } = selection();
+      if (goal) selection.set({ goal: criterion ? goal : undefined, criterion: undefined });
+      else done();
+    };
+    const onKey = (key: KeyEvent): boolean => {
+      if (key.kind === "release") return false;
+      const { goal, criterion } = selection();
+      if (key.id === "escape") {
+        back();
         return true;
-      };
-      return h(
-        "overlay",
-        { size: "lg", modal: true, head: title, role: "omp.overlay.omo-ultrawork.status", onKey },
-        h("col", { gap: "sm" }, () => {
-          const { goal, criterion } = selection();
-          const status = view.unreadable ? "unreadable" : (state?.status ?? "no authorized loop");
-          if (!native) {
-            const items = criterion ? [] : (goal?.criteria ?? state?.goals ?? []);
-            const { width, height, lines, count } = terminalReport(goal, criterion);
-            const currentPage = Math.min(page(), count - 1);
-            const start = Math.max(0, cursor() - 4);
-            return [
-              text(`${statusLabel(status)} · ${goal?.id ?? "Goals"}${criterion ? ` / ${criterion.id}` : ""}`, "strong"),
-              ...items.slice(start, start + 5).map((item, index) => {
-                const label = "scenario" in item ? item.scenario : item.title;
-                return text(truncate(`${start + index === cursor() ? "›" : " "} ${item.id} ${label}`, width));
-              }),
-              text(lines.slice(currentPage * height, (currentPage + 1) * height).join("\n")),
-              text(`${currentPage + 1}/${count} · PgUp/PgDn · Esc${items.length ? " · ↑↓ Enter to inspect" : ""}`, "muted"),
-            ];
-          }
-          const nav = h(
-            "row",
-            { gap: "sm", wrap: true },
-            goal ? button(criterion ? "Back to criteria" : "Back to goals", "back", () => pick(criterion ? goal : undefined)) : undefined,
-            button("Close", "close", done, ["escape"]),
-          );
-          const actions = view.actions.length
-            ? h(
-                "section",
-                { key: "owner-actions", head: "Next actions" },
-                view.actions.map((action) => text(action)),
-              )
-            : undefined;
-          if (goal && criterion) {
-            return [
-              nav,
-              statusBadge(criterionStatus(view, goal, criterion)),
-              text(`${goal.id} / ${criterion.id} · ${criterion.scenario}`, "strong"),
-              kv([
-                ["Expected evidence", criterion.expectedEvidence],
-                ["Revision", String(criterion.revision)],
-              ]),
-              text(`Evidence (${criterion.evidenceHistory.length})`, "strong"),
-              ...criterion.evidenceHistory.toReversed().map((capture, index) =>
-                h(
-                  "section",
-                  {
-                    key: capture.id,
-                    head: `${capture.status} · attempt ${capture.goalAttempt} · ${capture.capturedAt}`,
-                    collapsible: true,
-                    collapsed: index !== 0,
-                  },
-                  text(capture.evidence),
-                  kv([
-                    ["Revision", String(capture.criterionRevision)],
-                    ["Notes", capture.notes],
-                    ["Artifacts", capture.artifacts.map((artifact) => artifact.path).join("\n")],
-                  ]),
-                ),
-              ),
-            ];
-          }
-          if (goal) {
-            const checklist = goal.criteria.flatMap((check) => {
-              const status = CHECKLIST[criterionStatus(view, goal, check)];
-              return status ? [{ id: check.id, text: `${check.id} · ${check.scenario}`, status }] : [];
-            });
-            return [
-              nav,
-              statusBadge(goal.status),
-              text(`${goal.id} · ${goal.title}`, "strong"),
-              text(goal.objective),
-              goal.blockedReason ? text(goal.blockedReason, "warning") : undefined,
-              checklist.length ? h("checklist", { phases: [{ id: goal.id, title: "Criteria", items: checklist }] }) : undefined,
-              text("Criterion evidence", "strong"),
-              ...goal.criteria.map((check) => {
-                const status = criterionStatus(view, goal, check);
-                return h(
-                  "row",
-                  { key: check.id, gap: "sm", wrap: true },
-                  button(`${check.id} · Evidence`, `criterion.${check.id}`, () => pick(goal, check)),
-                  statusBadge(status),
-                  CHECKLIST[status] ? undefined : text(check.scenario),
-                );
-              }),
-            ];
-          }
+      }
+      if (native) return false;
+      const { page, cursor } = criterion ? evidence : goal ? criterionList : goalList;
+      const items = criterion ? [] : (goal?.criteria ?? state?.goals ?? []);
+      if (key.id === "pageUp" || key.id === "pageDown") {
+        const count = terminalReport(goal, criterion).count;
+        page.update((value) => Math.max(0, Math.min(count - 1, value + (key.id === "pageUp" ? -1 : 1))));
+        return true;
+      }
+      if (key.id === "up" || key.id === "down") {
+        cursor.update((value) => Math.max(0, Math.min(items.length - 1, value + (key.id === "up" ? -1 : 1))));
+        return true;
+      }
+      const item = key.id === "enter" ? items[cursor()] : undefined;
+      if (!item) return false;
+      if ("scenario" in item) {
+        if (!goal) return false;
+        pick(goal, item);
+      } else pick(item);
+      return true;
+    };
+    return h(
+      "overlay",
+      { size: "lg", modal: true, head: title, role: "omp.overlay.omo-ultrawork.status", onKey },
+      h("col", { gap: "sm" }, () => {
+        const { goal, criterion } = selection();
+        const status = view.unreadable ? "unreadable" : (state?.status ?? "no authorized loop");
+        if (!native) {
+          const items = criterion ? [] : (goal?.criteria ?? state?.goals ?? []);
+          const { page, cursor } = criterion ? evidence : goal ? criterionList : goalList;
+          const { width, height, lines, count } = terminalReport(goal, criterion);
+          const currentPage = Math.min(page(), count - 1);
+          const start = Math.max(0, cursor() - 4);
+          return [
+            text(`${statusLabel(status)} · ${goal?.id ?? "Goals"}${criterion ? ` / ${criterion.id}` : ""}`, "strong"),
+            ...items.slice(start, start + 5).map((item, index) => {
+              const label = "scenario" in item ? item.scenario : item.title;
+              return text(truncate(`${start + index === cursor() ? "›" : " "} ${item.id} ${label}`, width));
+            }),
+            text(lines.slice(currentPage * height, (currentPage + 1) * height).join("\n")),
+            text(`${currentPage + 1}/${count} · PgUp/PgDn · Esc${items.length ? " · ↑↓ Enter to inspect" : ""}`, "muted"),
+          ];
+        }
+        const nav = h(
+          "row",
+          { gap: "sm", wrap: true },
+          goal ? button(criterion ? "Back to criteria" : "Back to goals", "back", back) : undefined,
+          button("Close", "close", done, ["escape"]),
+        );
+        const actions = view.actions.length
+          ? h(
+              "section",
+              { key: "owner-actions", head: "Next actions" },
+              view.actions.map((action) => text(action)),
+            )
+          : undefined;
+        if (goal && criterion) {
           return [
             nav,
-            statusBadge(status),
-            view.unreadable ? text(view.unreadable, "error") : undefined,
-            view.warning ? text(view.warning, "warning") : undefined,
-            state ? text(state.objective, "strong") : undefined,
-            state?.pauseReason ? text(state.pauseReason, "warning") : undefined,
-            state
-              ? text(`${state.goals.filter((item) => item.status === "complete").length}/${state.goals.length} goals complete`, "muted")
-              : undefined,
-            ...(state?.goals ?? []).map((item) =>
+            statusBadge(criterionStatus(view, goal, criterion)),
+            text(`${goal.id} / ${criterion.id} · ${criterion.scenario}`, "strong"),
+            kv([
+              ["Expected evidence", criterion.expectedEvidence],
+              ["Revision", String(criterion.revision)],
+            ]),
+            text(`Evidence (${criterion.evidenceHistory.length})`, "strong"),
+            ...criterion.evidenceHistory.toReversed().map((capture, index) =>
               h(
-                "col",
-                { key: item.id, gap: "xs" },
-                h(
-                  "row",
-                  { gap: "sm", wrap: true },
-                  button(`Open ${item.id}`, `goal.${item.id}`, () => pick(item)),
-                  statusBadge(item.status),
-                ),
-                text(item.title),
+                "section",
+                {
+                  key: capture.id,
+                  head: `${capture.status} · attempt ${capture.goalAttempt} · ${capture.capturedAt}`,
+                  collapsible: true,
+                  collapsed: index !== 0,
+                },
+                text(capture.evidence),
+                kv([
+                  ["Revision", String(capture.criterionRevision)],
+                  ["Notes", capture.notes],
+                  ["Artifacts", capture.artifacts.map((artifact) => artifact.path).join("\n")],
+                ]),
               ),
             ),
-            actions,
           ];
+        }
+        if (goal) {
+          const checklist = goal.criteria.flatMap((check) => {
+            const status = CHECKLIST[criterionStatus(view, goal, check)];
+            return status ? [{ id: check.id, text: `${check.id} · ${check.scenario}`, status }] : [];
+          });
+          return [
+            nav,
+            statusBadge(goal.status),
+            text(`${goal.id} · ${goal.title}`, "strong"),
+            text(goal.objective),
+            goal.blockedReason ? text(goal.blockedReason, "warning") : undefined,
+            checklist.length ? h("checklist", { phases: [{ id: goal.id, title: "Criteria", items: checklist }] }) : undefined,
+            text("Criterion evidence", "strong"),
+            ...goal.criteria.map((check) => {
+              const status = criterionStatus(view, goal, check);
+              return h(
+                "row",
+                { key: check.id, gap: "sm", wrap: true },
+                button(`${check.id} · Evidence`, `criterion.${check.id}`, () => pick(goal, check)),
+                statusBadge(status),
+                CHECKLIST[status] ? undefined : text(check.scenario),
+              );
+            }),
+          ];
+        }
+        return [
+          nav,
+          statusBadge(status),
+          view.unreadable ? text(view.unreadable, "error") : undefined,
+          view.warning ? text(view.warning, "warning") : undefined,
+          state ? text(state.objective, "strong") : undefined,
+          state?.pauseReason ? text(state.pauseReason, "warning") : undefined,
+          state
+            ? text(`${state.goals.filter((item) => item.status === "complete").length}/${state.goals.length} goals complete`, "muted")
+            : undefined,
+          ...(state?.goals ?? []).map((item) =>
+            h(
+              "col",
+              { key: item.id, gap: "xs" },
+              h(
+                "row",
+                { gap: "sm", wrap: true },
+                button(`Open ${item.id}`, `goal.${item.id}`, () => pick(item)),
+                statusBadge(item.status),
+              ),
+              text(item.title),
+            ),
+          ),
+          actions,
+        ];
+      }),
+    );
+  };
+  let dispose: (() => void) | undefined;
+  try {
+    await ctx.ui.custom<void>(
+      (ui, theme, keys, done) =>
+        createRoot((release) => {
+          dispose = release;
+          return build(ui, theme, keys, done);
         }),
-      );
-    },
-    { overlay: true },
-  );
+      { overlay: true },
+    );
+  } finally {
+    dispose?.();
+  }
 }
