@@ -7,6 +7,22 @@
 - Preflight the complete mass-ulw graph and saved status before launching any child; execute one inspected dependency frontier at a time and distinguish returned reports from verified acceptance.
 - Sequence heavy review synthesis after independent review reports while leaving ultrawork mode, keywords, and commands unchanged.
 
+## [0.10.0](https://github.com/TheOrdinaryWow/wows-omp-plugins/compare/omo-ultrawork@0.9.0...omo-ultrawork@0.10.0) (2026-12-21)
+
+
+### Features
+
+* **omo-ultrawork:** show durable loop goals and criterion evidence ([9337a14](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/9337a14271f7e45ec79ac4243bdb2f9e5f950311))
+* publish the Tern pane in plugin state snapshots ([0ef7d71](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/0ef7d71a7f327f39a60ec43b5540e161125bb18f))
+* show structured JSON and prioritize key model table columns ([9167115](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/9167115f8660a7d21719f09a63e8fade9bbf4afa))
+
+
+### Bug Fixes
+
+* **omo-ultrawork:** restore terminal navigation state and dispose closed views ([d33fed0](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/d33fed056a03ef0525c43287ee89c946fd0d1f52))
+* **omo-ultrawork:** show all criteria and restore keyboard inspection ([0af5bea](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/0af5bea0d9fa2d072fee1d82e2fc6f7b30b29a6d))
+* raise supported OMP floor to 19.8.1 ([eb1ab79](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/eb1ab79b579c0305422fe551dbf302cfe925c785))
+
 ## [0.9.0](https://github.com/TheOrdinaryWow/wows-omp-plugins/compare/omo-ultrawork@0.8.8...omo-ultrawork@0.9.0) (2026-12-13)
 
 

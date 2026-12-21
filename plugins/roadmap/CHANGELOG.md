@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.14.0](https://github.com/TheOrdinaryWow/wows-omp-plugins/compare/roadmap@0.13.0...roadmap@0.14.0) (2026-12-21)
+
+
+### Features
+
+* publish the Tern pane in plugin state snapshots ([0ef7d71](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/0ef7d71a7f327f39a60ec43b5540e161125bb18f))
+* **roadmap:** adapt consoles and receipt navigation to Tern ([7cff3c7](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/7cff3c77d8b0bdd9b460659f1a2e72a048985c07))
+* show structured JSON and prioritize key model table columns ([9167115](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/9167115f8660a7d21719f09a63e8fade9bbf4afa))
+
+
+### Bug Fixes
+
+* dock compact Tern actions and align shared layouts ([92f2e6a](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/92f2e6a260fcaacab75a99a17971e61f93481b30))
+* keep Roadmap native search edits in the field ([3165d9b](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/3165d9b9138c724277034f07ab27059dc47ee7b8))
+* raise supported OMP floor to 19.8.1 ([eb1ab79](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/eb1ab79b579c0305422fe551dbf302cfe925c785))
+* **roadmap:** require explicit confirmation in native write preview ([112c1cb](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/112c1cbb96b78877e64625009b96ada5e1a6dc66))
+* size and align Tern console touch controls ([c84f9b7](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/c84f9b7baee16b662db85c8fcc81e2341c455200))
+
 ## [0.13.0](https://github.com/TheOrdinaryWow/wows-omp-plugins/compare/roadmap@0.12.1...roadmap@0.13.0) (2026-12-13)
 
 

@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.4.0](https://github.com/TheOrdinaryWow/wows-omp-plugins/compare/find-console@0.3.7...find-console@0.4.0) (2026-12-21)
+
+
+### Features
+
+* **find-console:** adapt results and progress for narrow Tern panes ([4253e38](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/4253e38955de51312a2946671642129b52a291f5))
+
+
+### Bug Fixes
+
+* dock compact Tern actions and align shared layouts ([92f2e6a](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/92f2e6a260fcaacab75a99a17971e61f93481b30))
+* **find-console:** keep terminal actions readable at 60 columns ([e52fa50](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/e52fa50b78e46348ed3aed3bdb45cdbf1d7b2355))
+* **find-console:** keep the chosen range when reopening Source ([97dd3fa](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/97dd3faa15211c3b9c050d8ca383bd4e19cf72a4))
+* **find-console:** report expired judge requests ([99ecef7](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/99ecef794322c72f5b1aa5b827155aa8a47c2fed))
+* raise supported OMP floor to 19.8.1 ([eb1ab79](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/eb1ab79b579c0305422fe551dbf302cfe925c785))
+* size and align Tern console touch controls ([c84f9b7](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/c84f9b7baee16b662db85c8fcc81e2341c455200))
+
 ## [0.3.7](https://github.com/TheOrdinaryWow/wows-omp-plugins/compare/find-console@0.3.6...find-console@0.3.7) (2026-12-13)
 
 

@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.4.0](https://github.com/TheOrdinaryWow/wows-omp-plugins/compare/snippets@0.3.0...snippets@0.4.0) (2026-12-21)
+
+
+### Features
+
+* **snippets:** improve native browsing and links ([6e112c5](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/6e112c5a8951aa1325c7c9f0aa964a7889d01d3f))
+* **snippets:** require explicit native insertion ([e04a788](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/e04a788ae493d7a1119919c51a0cb61b52e817d6))
+
+
+### Bug Fixes
+
+* raise supported OMP floor to 19.8.1 ([eb1ab79](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/eb1ab79b579c0305422fe551dbf302cfe925c785))
+* **snippets:** clarify phone selection and allow uppercase read-only search ([90ba6e4](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/90ba6e48fb1162e8985760791e5a23c08c65e02a))
+* **snippets:** keep linked previews read-only ([b66c487](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/b66c487553978bd577c19833e3953597a4f7ed8b))
+* **snippets:** restore phone field focus after touch ([0e6b2b0](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/0e6b2b0887605fafa39b5de150b8443baf53f565))
+* **snippets:** sync form focus and size phone controls ([9f418ef](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/9f418ef1971cd4e60dd4b754641bf508e9fca840))
+
 ## [0.3.0](https://github.com/TheOrdinaryWow/wows-omp-plugins/compare/snippets@0.2.10...snippets@0.3.0) (2026-12-13)
 
 
