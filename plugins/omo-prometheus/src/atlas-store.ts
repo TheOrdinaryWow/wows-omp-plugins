@@ -7,6 +7,7 @@ import * as path from "node:path";
 
 import { type AtlasEvent, derivedTimeline, ledgerEvents, parseTimeline, rowSnapshot } from "#src/atlas-timeline.ts";
 
+import { ATLAS_PLAN_ID as ID } from "./atlas-links.ts";
 import { parseVerifyOutput, validateGateOutput } from "./evidence.ts";
 import { gitHead } from "./git-evidence.ts";
 import {
@@ -150,7 +151,6 @@ interface TransactionScope {
 
 const scopes = new AsyncLocalStorage<TransactionScope>();
 const processToken = randomUUID();
-const ID = /^[a-z0-9][a-z0-9-]*--[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const RECEIPT_ID = /^[a-zA-Z0-9_-]{1,128}$/;
 const NAME = /^[\p{L}\p{N}][\p{L}\p{N} ._-]{0,127}$/u;
 const HEX = /^[a-f0-9]{64}$/;

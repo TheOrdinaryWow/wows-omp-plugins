@@ -191,7 +191,9 @@ Atlas Dispatch lists the unfinished plans of the current workspace. Tab shows ev
 
 Starting a plan in a session that already has messages asks whether to use a new session or this one.
 
-While Atlas runs, bare `/atlas` opens a live view of every task's status, the running subagents with their model, current tool and usage, and a timeline (Tab). Shift+X exits Atlas and Esc closes the view. Set `atlasWidget` to `false` to hide the progress widget above the editor. In [Tern](https://docs.stencil.so/tern/), these open as native sheets with buttons for the same actions.
+While Atlas runs, bare `/atlas` opens a live view of every task's status, the running subagents with their model, current tool and usage, and a timeline (Tab). Shift+X exits Atlas and Esc closes the view. Set `atlasWidget` to `false` to hide the progress widget above the editor.
+
+In [Tern](https://docs.stencil.so/tern/), clicking or tapping a Dispatch row selects it. Inspect opens the plan, and Start or Resume begins execution. The plan has Row and Timeline views, with a separate row detail page and Back button on narrow screens. The progress widget and ledger cards offer direct row inspection. The start card offers Open plan, and completed row cards offer Open evidence. Inspection is read-only.
 
 ### Continue in another session
 

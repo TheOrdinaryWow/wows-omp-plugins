@@ -1,3 +1,5 @@
+import { basename } from "node:path";
+
 import {
   computed,
   type JSXNode,
@@ -20,6 +22,7 @@ import type { AtlasLive, AtlasLiveRow, AtlasLiveSnapshot } from "./atlas-live.ts
 import type { AtlasPlanDetail, AtlasRowDetail } from "./atlas-store.ts";
 import type { AtlasEvent } from "./atlas-timeline.ts";
 import type { OwnerRuling } from "./ledger.ts";
+import { createTernLayout } from "./tern-layout.ts";
 
 export type AtlasFilter = "unfinished" | "all";
 export type AtlasDispatch = "start" | "resume";
@@ -31,7 +34,7 @@ export type AtlasMenuAction = {
 };
 export type AtlasPlanViewAction = AtlasDispatch | "exit" | "back";
 /** `dispatch` can start/resume, `display` explains why it cannot, `active` is the running plan: read-only plus exit. */
-export type AtlasPlanViewMode = "dispatch" | "display" | "active";
+export type AtlasPlanViewMode = "dispatch" | "display" | "active" | "inspect";
 /** The terminal's size in cells, as `ui.size()` reports it (reactive inside nodes). */
 export type AtlasViewSize = () => { readonly columns: number; readonly rows: number };
 
@@ -41,21 +44,15 @@ const FILTER_LABELS: Record<AtlasFilter, string> = { unfinished: "Unfinished", a
 const LIST_ROWS = 8;
 const PREVIEW_ROWS = 10;
 const PLAN_ROLE = "omp.overlay.omoPrometheus.plan";
+const ternLayout = createTernLayout("omo-prometheus");
 /** Menu buttons that act on the highlighted plan, as their keys do. */
 const MENU_PLAN_ACTIONS: readonly string[] = ["start", "resume", "inspect", "delete", "rename"] satisfies AtlasMenuAction["kind"][];
 const EMPTY_TEXT = "No plans in this view; press Tab for All";
 const NO_MATCH_TEXT = "No plans match the search";
 const DISPLAY_ONLY = "Display only; press Tab for Unfinished to start or resume";
 
-// Tern sizes lg sheets by content, so roots take a fixed terminal line extent; a list is the only scroll container.
 const FILL = { grow: 1, shrink: 1, basis: 0, min: { h: 0 } } as const;
 const SCROLLER = { ...FILL, max: { lines: 10_000 } } as const;
-const SHEET_MARGIN_LINES = 8;
-const SHEET_MIN_LINES = 16;
-
-function sheetLines(rows: number): number {
-  return Math.max(SHEET_MIN_LINES, rows - SHEET_MARGIN_LINES);
-}
 
 /** The view itself in a terminal (the host frames it); in Tern a large modal sheet of the plugin's own role around it. */
 function sheet(screen: UiNode, role: string, head: TspText | (() => TspText)): UiNode {
@@ -187,10 +184,6 @@ function typedText(key: KeyEvent): string | undefined {
   return key.text;
 }
 
-/**
- * The Atlas Dispatch console: filter tabs, a searchable plan list and the highlighted plan's rows, drawn as one
- * `picker` by the terminal and by Tern. Keys, row clicks, tab clicks and buttons all run the same actions.
- */
 export class AtlasMenu {
   readonly #details: Map<string, AtlasPlanDetail>;
   readonly #revision = signal(0);
@@ -335,12 +328,10 @@ export class AtlasMenu {
     return true;
   }
 
-  /** A row click highlights a plan; double-clicking (or clicking the highlighted row) opens its details. */
   #onEvent(event: UiEvent): void {
-    if (event.type === "select" && this.#details.has(event.item)) this.#select(event.item);
-    else if (event.type === "activate" && this.#details.has(event.item)) {
-      this.#selected = event.item;
-      this.#act("inspect", event.item);
+    if ((event.type === "select" || event.type === "activate") && this.#visible().some(({ plan }) => plan.id === event.item)) {
+      if (event.type === "activate" && !nativeRendering()) this.#act("inspect", event.item);
+      else this.#select(event.item);
     } else if (event.type === "action") {
       if (event.act === "tab") {
         const filter = FILTERS.find((value) => value === event.value);
@@ -379,17 +370,13 @@ export class AtlasMenu {
         query: () => state().query,
         tabs: () => state().tabs,
         tab: () => state().filter,
-        columns: [
-          { id: "progress", format: "bar", min: 10 },
-          { id: "count", format: "num" },
-        ],
+        columns: [{ id: "count", format: "num", priority: 1 }],
         items: () => state().visible.map((detail) => this.#item(detail)),
         selected: () => state().current?.plan.id ?? null,
         total: () => state().total,
         empty: () => (state().query.trim() ? NO_MATCH_TEXT : EMPTY_TEXT),
-        // Tern shows a ready picker's subtitle, not its message: refusals and the display-only note go there.
-        subtitle: () => state().notice,
-        actions: MENU_ACTIONS,
+        subtitle: () => state().notice ?? this.#workspace(state().current),
+        actions: () => (nativeRendering() ? this.#nativeActions(state().current) : MENU_ACTIONS),
         term: () => this.#term(state().visible, state().total),
         onKey: (key) => this.key(key),
         onEvent: (event) => this.#onEvent(event),
@@ -408,16 +395,33 @@ export class AtlasMenu {
     return this.#filter === "all" ? [span(DISPLAY_ONLY, "muted")] : undefined;
   }
 
-  /** One plan: name, short status in its tone, and its done/total as a bar and a count. */
+  #workspace(detail: AtlasPlanDetail | undefined): TspText | undefined {
+    if (detail && nativeRendering()) return [span(detail.plan.cwd ? basename(detail.plan.cwd) : "Workspace unavailable", "muted")];
+    return undefined;
+  }
+
+  #nativeActions(detail: AtlasPlanDetail | undefined): readonly TspPickerAction[] {
+    const canStart = detail && !dispatchBlock(detail, "start", this.#filter === "all");
+    return [
+      ...(detail ? [{ id: "inspect", label: "Inspect", primary: true }] : []),
+      ...(canStart ? [{ id: "start", label: "Start" }, ...(detail.started ? [{ id: "resume", label: "Resume" }] : [])] : []),
+      ...(detail ? MENU_ACTIONS.slice(3, 5) : []),
+      { id: "cancel", label: "Close", end: true },
+    ];
+  }
+
   #item(detail: AtlasPlanDetail): TspPickerItem {
     const tone = statusColor(detail);
     return {
       id: detail.plan.id,
       label: detail.plan.name,
-      detail: [span(shortStatus(detail), tone)],
+      detail: [
+        span(shortStatus(detail), tone),
+        ...(nativeRendering() && detail.plan.cwd ? [span(` · ${basename(detail.plan.cwd)}`, "dim")] : []),
+      ],
       tone,
       title: detail.plan.cwd || "Workspace unavailable",
-      facts: { progress: detail.total ? detail.done / detail.total : 0, count: detail.total ? `${detail.done}/${detail.total}` : "—" },
+      facts: { count: detail.total ? `${detail.done}/${detail.total}` : "—" },
     };
   }
 
@@ -481,9 +485,7 @@ export class AtlasMenu {
             ],
           })
         : h("text", { spans: [span("No plan rows", "muted")] }),
-      hidden > 0
-        ? h("text", { spans: [span(`+${hidden} more ${hidden === 1 ? "row" : "rows"}; press Space for details`, "muted")] })
-        : undefined,
+      hidden > 0 ? h("text", { spans: [span(`+${hidden} more ${hidden === 1 ? "row" : "rows"}`, "muted")] }) : undefined,
     );
   }
 }
@@ -524,6 +526,8 @@ export class AtlasPlanView {
   #liveSnapshot?: AtlasLiveSnapshot;
   #unsubscribe?: () => void;
   #timeline = false;
+  #showDetail = false;
+  #evidenceFirst = false;
   /** Rows the terminal body painted last, for clamping scroll keys. */
   #bodyTotal = 0;
   #bodyCache?: { content: UiNode; width: number; rows: readonly string[]; timeline: boolean; events: readonly AtlasEvent[] };
@@ -539,9 +543,18 @@ export class AtlasPlanView {
     readonly done: (action: AtlasPlanViewAction) => void,
     live?: AtlasLive,
     readonly size: AtlasViewSize = () => ({ columns: process.stdout.columns || 100, rows: process.stdout.rows || 40 }),
+    initial?: { rowId: string; evidence?: boolean },
   ) {
     this.detail = detail;
-    if (live && mode === "active")
+    if (initial) {
+      const index = detail.rows.findIndex((row) => row.id === initial.rowId);
+      if (index >= 0) {
+        this.#selected = index;
+        this.#showDetail = true;
+        this.#evidenceFirst = initial.evidence === true;
+      }
+    }
+    if (live)
       this.#unsubscribe = live.subscribe((snapshot) => {
         const previous = this.#liveSnapshot;
         this.#liveSnapshot = snapshot;
@@ -589,6 +602,7 @@ export class AtlasPlanView {
     const next = Math.max(0, Math.min(this.detail.rows.length - 1, index));
     if (next === this.#selected) return;
     this.#selected = next;
+    this.#evidenceFirst = false;
     this.#rowScroll = 0;
   }
 
@@ -600,9 +614,8 @@ export class AtlasPlanView {
 
   /** Lines left for the sidebar and body under the header. */
   #bodyRows(rows: number): number {
-    const height = nativeRendering() ? sheetLines(rows) : rows;
-    const header = (nativeRendering() ? 7 : 8) + (this.detail.rulings?.length ? 1 : 0) + (this.#notice() ? 1 : 0);
-    return Math.max(3, height - header);
+    const header = 8 + (this.detail.rulings?.length ? 1 : 0) + (this.#notice() ? 1 : 0);
+    return Math.max(3, rows - header);
   }
 
   // ── scrolling ──
@@ -687,6 +700,7 @@ export class AtlasPlanView {
         break;
       case "tab":
         this.#timeline = !this.#timeline;
+        if (nativeRendering()) this.#showDetail = true;
         break;
       case "up":
         if (this.#timeline) this.#scrollTimeline("line-up");
@@ -718,10 +732,10 @@ export class AtlasPlanView {
         if (this.mode === "active") this.#leave("exit");
         break;
       case "enter":
-        if (this.mode !== "active") this.#dispatch("start");
+        if (this.mode === "dispatch" || this.mode === "display") this.#dispatch("start");
         break;
       case "shift+r":
-        if (this.mode !== "active") this.#dispatch("resume");
+        if (this.mode === "dispatch" || this.mode === "display") this.#dispatch("resume");
         break;
     }
     this.#changed();
@@ -736,15 +750,19 @@ export class AtlasPlanView {
         this.#leave(event.act);
         return;
       }
-      if ((event.act === "start" || event.act === "resume") && this.mode !== "active") this.#dispatch(event.act);
+      if ((event.act === "start" || event.act === "resume") && (this.mode === "dispatch" || this.mode === "display"))
+        this.#dispatch(event.act);
     } else if (event.type === "select" || event.type === "activate") {
       const key = leafKey(event.key);
-      if (key === "view") this.#timeline = event.item === "timeline";
-      else if (key === "rows" && /^r\d+$/.test(event.item)) {
+      if (key === "view") {
+        this.#timeline = event.item === "timeline";
+        if (this.#timeline) this.#showDetail = true;
+      } else if (key === "rows" && /^r\d+$/.test(event.item)) {
         const index = Number(event.item.slice(1));
         if (index < this.detail.rows.length) {
           this.#select(index);
           this.#timeline = false;
+          this.#showDetail = true;
         }
       }
     } else if (event.type === "toggle" && leafKey(event.key) === "output") {
@@ -763,12 +781,10 @@ export class AtlasPlanView {
       {
         onKey: (key) => this.key(key),
         onEvent: (event) => this.#onEvent(event),
-        min: () => (nativeRendering() ? { h: `${sheetLines(this.size().rows)}lines` } : undefined),
-        max: () => (nativeRendering() ? { h: `${sheetLines(this.size().rows)}lines` } : undefined),
       },
       () => {
         this.#revision();
-        return this.#screen(this.size());
+        return nativeRendering() ? this.#nativeScreen() : this.#screen(this.size());
       },
     );
     return sheet(screen, PLAN_ROLE, () => {
@@ -785,9 +801,76 @@ export class AtlasPlanView {
     return this.#liveSnapshot?.runningChildren ?? this.detail.rows.filter((item) => item.status === "in_progress").length;
   }
 
+  #nativeScreen(): JSXNode[] {
+    const { detail } = this;
+    const notice = this.#notice();
+    const actions =
+      this.mode === "dispatch"
+        ? [
+            h("button", {
+              key: "start",
+              text: "Begin",
+              variant: "primary",
+              actions: { click: "start" },
+              disabled: dispatchBlock(detail, "start", false),
+            }),
+            detail.started
+              ? h("button", {
+                  key: "resume",
+                  text: "Resume",
+                  actions: { click: "resume" },
+                  disabled: dispatchBlock(detail, "resume", false),
+                })
+              : undefined,
+          ]
+        : this.mode === "active"
+          ? h("menu", { key: "more", text: "More", items: [{ id: "exit", label: "Exit Atlas", danger: true }] })
+          : undefined;
+    const status = this.mode === "active" ? [span("Active in this session", "accent")] : [span(shortStatus(detail), statusColor(detail))];
+    const refusal = this.mode === "dispatch" ? dispatchBlock(detail, "start", false) : undefined;
+    return [
+      this.#viewTabs(true),
+      progressNode(detail.done, detail.total, `${detail.done}/${detail.total} rows done · ${this.#running()} running`),
+      textLine([...status, span(` · ${detail.plan.cwd || "Workspace unavailable"}`, "muted")]),
+      detail.rulings?.length
+        ? h("text", {
+            key: "rulings",
+            spans: [
+              span(`Owner rulings ${detail.rulings.length}`, "warning"),
+              span(` · ${detail.rulings.map((ruling) => `${ruling.id} ${ruling.rowId}`).join(" · ")}`, "muted"),
+            ],
+            wrap: "word",
+          })
+        : undefined,
+      notice || refusal ? h("text", { key: "notice", spans: [span(notice || refusal || "", "warning")], wrap: "word" }) : undefined,
+      ternLayout({
+        list: this.#sidebar(true, 0, 0),
+        detail: this.#body(true, 0),
+        showDetail: this.#showDetail,
+        onBack: () => {
+          this.#showDetail = false;
+          this.#timeline = false;
+          this.#changed();
+        },
+        actions: [actions, h("button", { key: "close", text: "Close", variant: "quiet", actions: { click: "back" } })],
+      }),
+    ];
+  }
+
+  #viewTabs(native: boolean): UiNode {
+    return h("tabs", {
+      key: "view",
+      items: [
+        { id: "row", label: "Row" },
+        { id: "timeline", label: "Timeline" },
+      ],
+      active: this.#timeline ? "timeline" : "row",
+      ...(native ? { variant: "segmented" as const } : {}),
+    });
+  }
+
   #screen({ columns, rows }: { columns: number; rows: number }): JSXNode[] {
     const { detail } = this;
-    const native = nativeRendering();
     const notice = this.#notice();
     const tally: TspSpan[] = [];
     for (const status of ["done", "in_progress", "blocked", "open"] as const) {
@@ -800,7 +883,13 @@ export class AtlasPlanView {
     const buttons =
       this.mode === "active"
         ? [button("Exit Atlas", "exit", ["shift", "x"], "danger"), button("Back", "back", ["escape"])]
-        : [button("Start", "start", ["enter"], "primary"), button("Resume", "resume", ["shift", "r"]), button("Back", "back", ["escape"])];
+        : this.mode === "inspect"
+          ? [button("Close", "back", ["escape"])]
+          : [
+              button("Start", "start", ["enter"], "primary"),
+              button("Resume", "resume", ["shift", "r"]),
+              button("Back", "back", ["escape"]),
+            ];
     const hints: TspSpan[] = [
       span("↑↓", "accent"),
       span(this.#timeline ? " scroll" : " row", "muted"),
@@ -813,20 +902,11 @@ export class AtlasPlanView {
     const bodyRows = this.#bodyRows(rows);
     const sidebarWidth = this.#sidebarWidth(columns);
     return [
-      native
-        ? undefined
-        : h("text", { key: "title", spans: [span(`${TITLE} · `, "muted"), span(detail.plan.name, "strong accent")], truncate: "end" }),
+      h("text", { key: "title", spans: [span(`${TITLE} · `, "muted"), span(detail.plan.name, "strong accent")], truncate: "end" }),
       h(
         "row",
         { key: "tools", gap: "md", align: "center", justify: "between" },
-        h("tabs", {
-          key: "view",
-          items: [
-            { id: "row", label: "Row" },
-            { id: "timeline", label: "Timeline" },
-          ],
-          active: this.#timeline ? "timeline" : "row",
-        }),
+        this.#viewTabs(false),
         h("row", { key: "actions", gap: "sm", align: "center" }, ...buttons),
       ),
       h(
@@ -866,8 +946,8 @@ export class AtlasPlanView {
       h(
         "row",
         { key: "split", ...FILL, gap: "md", align: "stretch" },
-        this.#sidebar(native, sidebarWidth, bodyRows),
-        this.#body(native, bodyRows),
+        this.#sidebar(false, sidebarWidth, bodyRows),
+        this.#body(false, bodyRows),
       ),
     ];
   }
@@ -883,7 +963,7 @@ export class AtlasPlanView {
         label: [span(item.id, "muted"), span(` ${item.title}`)],
         icon: ROW_ICON[item.status],
         tone: ROW_TONE[item.status],
-        ...(start + offset === this.#selected ? { reveal: "nearest" as const } : {}),
+        ...(native ? { value: ROW_STATUS[item.status] } : {}),
       }),
     );
     const list = h(
@@ -891,7 +971,7 @@ export class AtlasPlanView {
       { key: "rows", ...(native ? SCROLLER : {}), selected: rows.length ? `r${this.#selected}` : null, empty: "No plan rows" },
       items,
     );
-    return h("col", { key: "sidebar", ...(native ? { max: { w: "32ch" } } : { basis: width }), shrink: 0, min: { h: 0 } }, list);
+    return native ? list : h("col", { key: "sidebar", basis: width, shrink: 0, min: { h: 0 } }, list);
   }
 
   /**
@@ -958,19 +1038,21 @@ export class AtlasPlanView {
     );
     if (item.status === "in_progress") lines.push(blank(), ...this.#liveLines(item));
 
-    lines.push(blank(), textLine([span("Evidence", "strong")]));
+    const evidence: JSXNode[] = [textLine([span("Evidence", "strong")])];
     const summary = evidenceSummary(item);
-    if (summary) lines.push(h("md", { text: summary }));
-    else push(textLine([span(item.status === "done" ? "No evidence summary" : "No evidence yet", "muted")]));
+    if (summary) evidence.push(h("md", { text: summary }));
+    else evidence.push(textLine([span(item.status === "done" ? "No evidence summary" : "No evidence yet", "muted")]));
     if (item.receipt)
-      push(
+      evidence.push(
         kv([
           ["Child", [span(item.receipt.childAgentId, "dim")]],
           ["Session", [span(item.receipt.sessionId, "dim")]],
           ["Captured", [span(formatTime(item.receipt.capturedAt), "dim")]],
         ]),
       );
-    if (item.outputPath) lines.push(blank(), ...this.#outputLines(item.id, item.outputPath));
+    if (item.outputPath) evidence.push(blank(), ...this.#outputLines(item.id, item.outputPath));
+    if (this.#evidenceFirst) lines.splice(2, 0, ...evidence, blank());
+    else lines.push(blank(), ...evidence);
 
     const ruling = rowRuling(this.detail, item.id);
     lines.push(blank(), textLine([span("Acceptance", "strong"), ...(ruling ? [span(`  amended by ${ruling.id}`, "warning")] : [])]));
@@ -1075,17 +1157,25 @@ export class AtlasPlanView {
   #outputLines(id: string, file: string): JSXNode[] {
     const expanded = this.#expanded.has(id);
     const output = this.#outputs.get(file);
-    const head = h("section", {
+    const props = {
       key: "output",
-      head: [span("Child output", "strong"), span(` ${file}`, "dim"), ...(expanded ? [] : [span("  Space to show", "muted")])],
+      head: [
+        span("Child output", "strong"),
+        ...(nativeRendering() ? [] : [span(` ${file}`, "dim"), ...(expanded ? [] : [span("  Space to show", "muted")])]),
+      ],
       collapsible: true,
       collapsed: !expanded,
-    });
-    if (!expanded || !output) return [head];
-    if (output.state === "loading") return [head, textLine([span("Loading...", "muted")])];
-    if (output.state === "failed") return [head, textLine([span(`Cannot read output: ${output.error}`, "error")])];
-    if (!output.text) return [head, textLine([span("(empty output)", "muted")])];
-    return [head, ...output.text.split("\n").map((line) => (line.trim() ? textLine([span(line)]) : blank()))];
+    };
+    if (!expanded || !output) return [h("section", props)];
+    const body =
+      output.state === "loading"
+        ? [textLine([span("Loading...", "muted")])]
+        : output.state === "failed"
+          ? [textLine([span(`Cannot read output: ${output.error}`, "error")])]
+          : output.text
+            ? output.text.split("\n").map((line) => (line.trim() ? textLine([span(line)]) : blank()))
+            : [textLine([span("(empty output)", "muted")])];
+    return nativeRendering() ? [h("section", props, textLine([span(file, "dim")]), ...body)] : [h("section", props), ...body];
   }
 
   /** Newest first; entries keep their keys as new events arrive on top. */

@@ -143,6 +143,7 @@ async function scenario(name: "rpc" | "headless", root: string): Promise<void> {
     zod: z,
     on: (event: string, handler: Hook) => hooks.set(event, handler),
     registerMessageRenderer() {},
+    registerLinkScheme() {},
     registerTool: (tool: Tool) => tools.set(tool.name, tool),
     registerCommand: (command: string, spec: { handler: (args: string, ctx: ExtensionContext) => Promise<void> }) =>
       commands.set(command, spec.handler),

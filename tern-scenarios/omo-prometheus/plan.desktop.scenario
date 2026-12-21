@@ -1,0 +1,4 @@
+key Tab
+wait 350
+shot timeline
+# expect-layout omo-prometheus-console-layout-detail

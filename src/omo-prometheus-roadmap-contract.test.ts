@@ -158,6 +158,7 @@ async function scenario(name: string, root: string): Promise<void> {
       zod: z,
       on: (type: string, handler: Hook) => hooks.set(type, handler),
       registerMessageRenderer() {},
+      registerLinkScheme() {},
       registerTool: (tool: RegisteredTool) => tools.set(tool.name, tool),
       registerCommand: (command: string, spec: { handler: (args: string, ctx: ExtensionContext) => Promise<void> }) =>
         commands.set(command, spec.handler),

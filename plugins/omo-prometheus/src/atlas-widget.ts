@@ -1,9 +1,10 @@
-import { onCleanup, signal, type UiNode } from "@oh-my-pi/pi-tui";
+import { nativeRendering, onCleanup, signal, type UiNode } from "@oh-my-pi/pi-tui";
 import { formatNumber } from "@oh-my-pi/pi-utils";
 import type { TspSpan } from "@oh-my-pi/pi-wire";
 
 import { h, span } from "#src/tsp.ts";
 
+import type { OpenAtlas } from "./atlas-links.ts";
 import type { AtlasLive, AtlasLiveSnapshot } from "./atlas-live.ts";
 import { progressNode, singleLine } from "./atlas-menu.ts";
 
@@ -47,9 +48,10 @@ function sameView(a: AtlasLiveSnapshot, b: AtlasLiveSnapshot): boolean {
 }
 
 /** The summary as nodes: the plan's progress, then each running row; the terminal and Tern clock the timers. */
-export function atlasWidgetView({ detail, rows, runningChildren }: AtlasLiveSnapshot): UiNode {
+export function atlasWidgetView({ detail, rows, runningChildren }: AtlasLiveSnapshot, open?: OpenAtlas): UiNode {
   const gates = detail.rows.filter((item) => /^F[1-4]$/.test(item.id));
   const passed = gates.filter((item) => item.status === "done").length;
+  const native = nativeRendering();
   // Stats first in priority: a long plan name gives way before the progress numbers do.
   const head = h(
     "col",
@@ -77,16 +79,38 @@ export function atlasWidgetView({ detail, rows, runningChildren }: AtlasLiveSnap
       if (progress.currentToolArgs) activity.push(span(` ${singleLine(progress.currentToolArgs)}`, "dim"));
     } else if (progress?.lastIntent) activity.push(span(singleLine(progress.lastIntent)));
     else activity.push(span(child.status === "started" || child.status === "running" ? "running" : `child ${child.status}`, "dim"));
+    const elapsed = item.startedAt !== undefined ? h("elapsed", { age: now - item.startedAt, format: "short", shrink: 0 }) : undefined;
+    const usage = progress ? `${formatNumber(progress.tokens)} tok · $${progress.cost.toFixed(2)}` : undefined;
+    if (native) {
+      return h(
+        "col",
+        { key: item.id },
+        h("text", { spans: [span(`${item.id} `, "accent"), ...activity], wrap: "word", lines: 2 }),
+        h(
+          "row",
+          { gap: "sm", align: "center", wrap: true },
+          elapsed,
+          usage ? h("text", { spans: [span(usage, "dim")] }) : undefined,
+          h("text", { spans: [span(item.agent, "muted")], truncate: "end", lines: 1 }),
+          open
+            ? h("button", {
+                key: "open-row",
+                text: "Open row",
+                size: "sm",
+                variant: "quiet",
+                onAction: () => open({ planId: detail.plan.id, rowId: item.id }),
+              })
+            : undefined,
+        ),
+      );
+    }
     return h(
       "row",
       { key: item.id, gap: "sm", align: "center" },
       h("text", { spans: [span(item.id, "accent"), span(` ${item.agent}`, "muted")], shrink: 0 }),
-      item.startedAt !== undefined ? h("elapsed", { age: now - item.startedAt, format: "short", shrink: 0 }) : undefined,
-      // Activity is free text; it takes whatever width the fixed fields leave instead of pushing usage off.
+      elapsed,
       h("text", { spans: activity, truncate: "end", lines: 1, grow: 1, shrink: 1, basis: 0 }),
-      progress
-        ? h("text", { spans: [span(`${formatNumber(progress.tokens)} tok · $${progress.cost.toFixed(2)}`, "dim")], shrink: 0 })
-        : undefined,
+      usage ? h("text", { spans: [span(usage, "dim")], shrink: 0 }) : undefined,
     );
   });
   const hidden = active.length - listed.length;
@@ -103,8 +127,8 @@ export function atlasWidgetView({ detail, rows, runningChildren }: AtlasLiveSnap
  * A compact observation above the editor, following the live model until the widget is replaced. The editor and the
  * agent retain keyboard focus.
  */
-export function atlasStatusWidget(live: AtlasLive): UiNode {
+export function atlasStatusWidget(live: AtlasLive, open?: OpenAtlas): UiNode {
   const snapshot = signal(live.snapshot, { equals: sameView });
   onCleanup(live.subscribe((next) => snapshot.set(next)));
-  return h("col", {}, () => atlasWidgetView(snapshot()));
+  return h("col", {}, () => atlasWidgetView(snapshot(), open));
 }

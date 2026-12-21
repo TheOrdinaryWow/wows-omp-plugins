@@ -1,0 +1,4 @@
+run "/atlas"
+wait 1200
+shot picker
+# expect-layout picker

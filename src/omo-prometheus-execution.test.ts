@@ -336,6 +336,7 @@ async function scenario(name: string, root: string): Promise<void> {
         if (spec.getArgumentCompletions) completions.set(name, spec.getArgumentCompletions);
       },
       registerMessageRenderer() {},
+      registerLinkScheme() {},
       registerTool: (tool: RegisteredTool) => {
         tools.set(tool.name, tool);
       },

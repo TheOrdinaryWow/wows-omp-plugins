@@ -191,7 +191,9 @@ Atlas Dispatch 列出当前工作区中未完成的计划。按 Tab 显示所有
 
 在已经有消息的会话中开始计划时，会问你用新会话还是当前会话。
 
-Atlas 运行时，不带参数的 `/atlas` 会打开一个实时视图，显示每个任务的状态、正在运行的子代理及其模型、当前工具和用量，以及时间线（Tab）。Shift+X 退出 Atlas，Esc 关闭视图。把 `atlasWidget` 设为 `false` 可以隐藏编辑器上方的进度小组件。在 [Tern](https://docs.stencil.so/tern/) 中，这些界面以原生面板打开，按钮提供同样的操作。
+Atlas 运行时，不带参数的 `/atlas` 会打开一个实时视图，显示每个任务的状态、正在运行的子代理及其模型、当前工具和用量，以及时间线（Tab）。Shift+X 退出 Atlas，Esc 关闭视图。把 `atlasWidget` 设为 `false` 可以隐藏编辑器上方的进度小组件。
+
+在 [Tern](https://docs.stencil.so/tern/) 中，单击或轻触 Dispatch 的计划行仅选中该计划。通过 Inspect 查看计划，通过 Start 或 Resume 开始执行。计划提供 Row 和 Timeline 视图，窄屏上单独显示任务详情，并提供 Back 按钮。进度小组件和执行记录卡片可直接打开任务详情，启动卡片提供 Open plan，已完成的任务卡片提供 Open evidence。这些入口均为只读查看。
 
 ### 在另一个会话中继续
 

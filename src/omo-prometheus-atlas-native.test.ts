@@ -167,8 +167,13 @@ test("Atlas Dispatch is a bare picker root, the sheet Tern draws, with filter ta
   expect(props(root)).toMatchObject({ title: "Atlas Dispatch", size: "lg" });
   expect(picker.kind).toBe("picker");
   expect(props(picker)).toMatchObject({ tab: "unfinished", selected: plan.plan.id, query: "" });
-  expect(props(picker).items).toMatchObject([{ id: plan.plan.id, label: "North", facts: { progress: 0.5, count: "1/2" } }]);
-  expect(props(picker).actions).toEqual(expect.arrayContaining([expect.objectContaining({ id: "start", keys: ["enter"] })]));
+  expect(props(picker).items).toMatchObject([{ id: plan.plan.id, label: "North", facts: { count: "1/2" } }]);
+  expect(props(picker).actions).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ id: "start", label: "Start" }),
+      expect.objectContaining({ id: "inspect", label: "Inspect", primary: true }),
+    ]),
+  );
   const preview = find(picker, "preview") as UiNode;
   expect(kinds(preview, "checklist")).toHaveLength(1);
   expect(props(kinds(preview, "progress")[0])).toMatchObject({ value: 0.5 });
@@ -188,9 +193,12 @@ test("Atlas Dispatch tab clicks, plan clicks and buttons run the same actions as
   expect(pointer.actions.map((entry) => [entry.kind, entry.planId])).toEqual(kindsInOrder.map((kind) => [kind, south.plan.id]));
   expect(pointer.actions).toEqual(keys.actions);
 
-  const opened = menu();
-  send(opened.picker, { type: "activate", key: "picker", item: plan.plan.id });
-  expect(opened.actions).toMatchObject([{ kind: "inspect", planId: plan.plan.id }]);
+  const opened = menu([plan, south]);
+  send(opened.picker, { type: "activate", key: "picker", item: south.plan.id });
+  expect(opened.actions).toEqual([]);
+  expect(props(opened.picker)).toMatchObject({ selected: south.plan.id });
+  send(opened.picker, action("inspect"));
+  expect(opened.actions).toMatchObject([{ kind: "inspect", planId: south.plan.id }]);
 
   const tabbed = menu();
   const clicked = menu();
@@ -270,16 +278,13 @@ test("Atlas plan view keeps the whole body in Tern's scroller and forwards the s
   }
 });
 
-test("Atlas plan view keeps a fixed sheet extent that follows the terminal height", () => {
-  const size = signal({ columns: 120, rows: 30 });
-  const { screen } = view(plan, "dispatch", size);
-  expect(props(screen).min).toEqual({ h: "22lines" });
-  expect(props(screen).max).toEqual(props(screen).min);
-  size.set({ columns: 120, rows: 40 });
-  expect(props(screen).min).toEqual({ h: "32lines" });
-  expect(props(screen).max).toEqual(props(screen).min);
-  size.set({ columns: 120, rows: 10 });
-  expect(props(screen).min).toEqual({ h: "16lines" });
+test("Atlas detail can return to the row list while preserving selection", () => {
+  const { root, screen } = view();
+  send(screen, { type: "activate", key: "rows", item: "r1" });
+  expect(shown(find(root, "panes"))).toContain("omo-prometheus-console-layout-show-detail");
+  find(root, "back")?.handlers.onAction?.("click", { type: "action", key: "back", act: "click", mods: [] });
+  expect(props(find(root, "panes")).class).not.toContain("show-detail");
+  expect(props(find(root, "rows")).selected).toBe("r1");
 });
 
 test("Atlas plan view amended row shows the ruling in force with the approved text, and lists every ruling", () => {
@@ -306,13 +311,13 @@ test("Atlas plan view row clicks and view tabs change it exactly as the arrow an
   send(clicks.screen, { type: "select", key: "split/sidebar/rows", item: "r1" });
   expect(props(find(clicks.root, "rows"))).toMatchObject({ selected: "r1" });
   expect(shown(find(clicks.root, "body"))).toContain("Approved");
-  expect(shown(find(clicks.root, "split"))).toEqual(shown(find(keys.root, "split")));
+  expect(shown(find(clicks.root, "body"))).toEqual(shown(find(keys.root, "body")));
 
   keys.screen.handlers.onKey?.(key("tab"));
   send(clicks.screen, { type: "select", key: "tools/view", item: "timeline" });
   expect(props(find(clicks.root, "view"))).toMatchObject({ active: "timeline" });
   expect(shown(find(clicks.root, "body"))).toContain("verify passed");
-  expect(shown(find(clicks.root, "split"))).toEqual(shown(find(keys.root, "split")));
+  expect(shown(find(clicks.root, "body"))).toEqual(shown(find(keys.root, "body")));
 });
 
 test("Atlas plan view buttons dispatch, refuse and close exactly like their keys", () => {
@@ -322,7 +327,7 @@ test("Atlas plan view buttons dispatch, refuse and close exactly like their keys
   send(buttons.screen, action("start"));
   expect(buttons.actions).toEqual(["start"]);
   expect(buttons.actions).toEqual(keys.actions);
-  expect(props(find(buttons.root, "start"))).toMatchObject({ actions: { click: "start" }, keys: ["enter"] });
+  expect(props(find(buttons.root, "start"))).toMatchObject({ actions: { click: "start" }, text: "Begin", variant: "primary" });
 
   const refused = view(busy);
   send(refused.screen, action("resume"));

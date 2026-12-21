@@ -1,0 +1,14 @@
+shot list
+# expect-layout omo-prometheus-console-layout-list
+click ".omo-prometheus-console-layout-list .sf-item:nth-child(2)"
+wait 350
+shot detail
+# expect-layout omo-prometheus-console-layout-back
+click ".omo-prometheus-console-layout-back button"
+wait 350
+shot back
+# expect-layout omo-prometheus-console-layout-list
+key Tab
+wait 350
+shot timeline
+# expect-layout omo-prometheus-console-layout-detail

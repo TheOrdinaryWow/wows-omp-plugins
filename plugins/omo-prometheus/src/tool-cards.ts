@@ -8,6 +8,7 @@ import type { TspTone } from "@oh-my-pi/pi-wire";
 
 import { h, kv, span } from "#src/tsp.ts";
 
+import { type OpenAtlas, parseAtlasLink } from "./atlas-links.ts";
 import {
   countedFailures,
   type ExecutionLedger,
@@ -97,7 +98,9 @@ export interface GitCardDetails {
  * Persisted details as the cards read them. Older sessions stored fewer fields, so every field the cards use is
  * checked before use; a missing one falls back to the result text.
  */
-type StoredDetails = Partial<LedgerCardDetails & GitCardDetails & { ledger: Partial<ExecutionLedger>; untriaged: unknown[] }>;
+type StoredDetails = Partial<
+  LedgerCardDetails & GitCardDetails & { ledger: Partial<ExecutionLedger>; untriaged: unknown[]; planId: string }
+>;
 
 /** Streaming arguments: any field may be missing or still incomplete. */
 type PartialArgs = Partial<Record<"action" | "id" | "scope" | "disposition" | "revision" | "message" | "reason", unknown>> & {
@@ -188,7 +191,7 @@ function textView(title: string, target: string | undefined, result: CardResult,
   return {
     head: head(title, target),
     tone: result.isError ? "error" : undefined,
-    body: [h("md", { text: resultText(result) || fallback })],
+    body: modelTextNodes(resultText(result) || fallback),
   };
 }
 
@@ -204,7 +207,7 @@ function card(view: CardView): UiNode | undefined {
   const native = nativeRendering();
   const facts = [
     ...(badges ?? []).map((badge) => h("badge", { text: badge.text, tone: badge.tone })),
-    meta?.length ? h("text", { spans: [span(meta.join(" · "), "muted")] }) : undefined,
+    meta?.length ? h("text", { spans: [span(meta.join(" · "), "muted")], wrap: "word" }) : undefined,
   ].filter((node) => node !== undefined);
   if (native && !facts.length && !body.length) return undefined;
   const titleStyle = view.tone === "error" ? "error strong" : "toolTitle strong";
@@ -242,6 +245,20 @@ function ledgerTarget(args: PartialArgs | undefined): string | undefined {
 function rowItem(row: LedgerCardRow): UiNode {
   const state = rowState(row);
   const facts = present([row.agent, row.tier === "heavy" ? "HEAVY" : undefined]).join(" · ");
+  if (nativeRendering()) {
+    return h(
+      "col",
+      { key: row.id, gap: "xs" },
+      h(
+        "row",
+        { wrap: true, gap: "sm" },
+        h("text", { text: row.id }),
+        h("badge", { text: state.word, tone: state.tone }),
+        facts ? h("text", { spans: [span(facts, "muted")], wrap: "word" }) : undefined,
+      ),
+      h("text", { text: row.title, wrap: "word" }),
+    );
+  }
   return h("item", {
     key: row.id,
     label: [span(row.id, "strong"), span(" "), span(row.title)],
@@ -260,7 +277,11 @@ function progressBar(progress: LedgerCardProgress): UiNode {
 function rulingSection(ruling: OwnerRuling): UiNode {
   return h(
     "section",
-    { key: "ruling", head: [span(ruling.id, "strong"), span(` amends ${ruling.rowId} acceptance`, "warning")] },
+    {
+      key: "ruling",
+      head: [span(ruling.id, "strong"), span(` amends ${ruling.rowId} acceptance`, "warning")],
+      ...(nativeRendering() ? { collapsible: true, collapsed: true } : {}),
+    },
     h("md", { text: ruling.acceptance }),
     str(ruling.note) ? h("text", { spans: [span("Note ", "muted"), span(ruling.note)], wrap: "word" }) : undefined,
   );
@@ -284,7 +305,11 @@ function retryLine(retry: NonNullable<LedgerCardRow["retry"]>): string {
 }
 
 function factSection(label: string, source: string, key: string): UiNode {
-  return h("section", { key, head: [span(label, "muted")] }, h("md", { text: source }));
+  return h(
+    "section",
+    { key, head: [span(label, "muted")], ...(nativeRendering() ? { collapsible: true, collapsed: true } : {}) },
+    ...modelTextNodes(source),
+  );
 }
 
 /** What an expanded row change adds: that row's acceptance and evidence, its clock and retries, and what can run next. */
@@ -311,7 +336,38 @@ function modelTextSection(source: string): UiNode {
   );
 }
 
-function ledgerResult(result: CardResult, expanded: boolean, args: PartialArgs | undefined): CardView {
+function openButton(planId: string | undefined, open: OpenAtlas | undefined, rowId?: string, evidence = false): UiNode | undefined {
+  if (!open || !planId) return undefined;
+  const url = `atlas:${planId}${rowId ? `/${rowId}` : ""}`;
+  const destination = parseAtlasLink(url);
+  if (!destination) return undefined;
+  const label = evidence ? "Open evidence" : rowId ? "Open row" : "Open plan";
+  return h("button", {
+    key: evidence ? "open-evidence" : rowId ? `open-${rowId}` : "open-plan",
+    text: label,
+    title: rowId ? `${label} ${rowId}` : label,
+    onAction: () => open({ ...destination, evidence }),
+  });
+}
+
+function findingItem(id: string, title: string, disposition?: string): UiNode {
+  const state = disposition ? `triaged: ${disposition}` : "needs triage";
+  const tone = disposition ? "success" : "warning";
+  return nativeRendering()
+    ? h(
+        "col",
+        { key: id },
+        h("row", { wrap: true, gap: "sm" }, h("text", { text: id }), h("badge", { text: state, tone })),
+        h("text", { text: title, wrap: "word" }),
+      )
+    : h("item", {
+        key: id,
+        label: [span(id, "strong"), span(" "), span(title)],
+        detail: [span(disposition ? state : "deferred, needs triage", tone)],
+      });
+}
+
+function ledgerResult(result: CardResult, expanded: boolean, args: PartialArgs | undefined, open?: OpenAtlas): CardView {
   const target = ledgerTarget(args);
   if (result.isError) return textView(LEDGER_TITLE, target, result, "Ledger operation refused.");
   const details = result.details as StoredDetails | undefined;
@@ -322,10 +378,15 @@ function ledgerResult(result: CardResult, expanded: boolean, args: PartialArgs |
       head: head(LEDGER_TITLE, target ?? "status", { meta: [`${progress.done}/${progress.total} done`] }),
       body: [
         progressBar(progress),
+        openButton(details.planId, open),
         h(
           "list",
           {},
-          cardRows(details.ledger).map((row) => rowItem(rowSummary(row))),
+          cardRows(details.ledger).map((row) =>
+            nativeRendering()
+              ? h("col", { key: row.id }, rowItem(rowSummary(row)), openButton(details.planId, open, row.id))
+              : rowItem(rowSummary(row)),
+          ),
         ),
       ],
     };
@@ -349,21 +410,17 @@ function ledgerResult(result: CardResult, expanded: boolean, args: PartialArgs |
     }),
     tone: state?.tone === "warning" ? "warning" : undefined,
     body: [
-      h(
-        "list",
-        {},
-        changed
-          ? rowItem(changed)
-          : h("item", {
-              key: finding?.id ?? "",
-              label: [span(finding?.id ?? "", "strong"), span(" "), span(finding?.title ?? "")],
-              detail: finding?.disposition
-                ? [span(`triaged: ${finding.disposition}`, "success")]
-                : [span("deferred, needs triage", "warning")],
-            }),
-      ),
+      h("list", {}, changed ? rowItem(changed) : findingItem(finding?.id ?? "", finding?.title ?? "", finding?.disposition)),
       ruling ? rulingSection(ruling) : undefined,
       progressBar(progress),
+      changed
+        ? h(
+            "row",
+            { key: "navigation", wrap: true, gap: "sm" },
+            openButton(details?.planId, open, changed.id),
+            changed.evidence ? openButton(details?.planId, open, changed.id, true) : undefined,
+          )
+        : openButton(details?.planId, open),
       ...(expanded ? rowFacts(changed, progress, ruling) : []),
       // The text the model reads repeats the whole plan on every call: folded, for checking what it was told.
       expanded && guidance ? modelTextSection(guidance) : undefined,
@@ -375,8 +432,8 @@ export const ledgerCard = {
   renderCall(args: PartialArgs | undefined): UiNode | undefined {
     return card({ head: head(LEDGER_TITLE, ledgerTarget(args)) });
   },
-  renderResult(result: CardResult, options: CardOptions, _theme?: unknown, args?: PartialArgs): UiNode | undefined {
-    return card(ledgerResult(result, options.expanded, args));
+  renderResult(result: CardResult, options: CardOptions, _theme?: unknown, args?: PartialArgs, open?: OpenAtlas): UiNode | undefined {
+    return card(ledgerResult(result, options.expanded, args, open));
   },
   mergeCallAndResult: true,
 };
@@ -429,6 +486,29 @@ function gitResult(result: CardResult, args: PartialArgs | undefined): CardView 
   }
   const action = str(args?.action);
   const patch = (action === "diff" || action === "show") && args?.stat !== true;
+  if (patch && output && nativeRendering()) {
+    const start = output.indexOf("diff --git ");
+    if (start >= 0 && /^@@ /m.test(output.slice(start))) {
+      const preamble = output.slice(0, start).trimEnd();
+      return {
+        head: gitHead(args),
+        body: [
+          h(
+            "section",
+            { key: "patch", head: "Git diff", collapsible: true, collapsed: true },
+            preamble ? h("code", { text: preamble }) : undefined,
+            h("diff", { text: output.slice(start), mode: "unified" }),
+          ),
+        ],
+      };
+    }
+    return {
+      head: gitHead(args),
+      body: [
+        h("section", { key: "patch", head: "Git output", collapsible: true, collapsed: true }, h("code", { text: output, lang: "diff" })),
+      ],
+    };
+  }
   return { head: gitHead(args), body: [h("code", { text: output || "(no output)", ...(patch ? { lang: "diff" } : {}) })] };
 }
 
@@ -487,13 +567,7 @@ function releaseRefusal(result: CardResult, expanded: boolean): CardView {
         ? h(
             "list",
             {},
-            findings.map((finding) =>
-              h("item", {
-                key: finding.id,
-                label: [span(finding.id, "strong"), span(" "), span(finding.title)],
-                detail: [span("needs triage", "warning")],
-              }),
-            ),
+            findings.map((finding) => findingItem(finding.id, finding.title)),
           )
         : undefined,
       progress ? progressBar(progress) : undefined,
@@ -547,8 +621,9 @@ function messageText(content: unknown): string {
 }
 
 /** Shows a displayed message as a card labelled with a product title instead of its persisted customType. */
-export function registerMessageTitle(pi: ExtensionAPI, customType: string, title: string): void {
-  pi.registerMessageRenderer(customType, (message) =>
-    h("card", { head: [span(title, "strong accent")] }, h("md", { text: messageText(message.content) })),
-  );
+export function registerMessageTitle(pi: ExtensionAPI, customType: string, title: string, open?: OpenAtlas): void {
+  pi.registerMessageRenderer<{ planId?: string }>(customType, (message) => {
+    const planId = message.details?.planId;
+    return h("card", { head: [span(title, "strong accent")] }, h("md", { text: messageText(message.content) }), openButton(planId, open));
+  });
 }

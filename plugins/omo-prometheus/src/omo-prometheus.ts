@@ -24,6 +24,7 @@ import { AdrContract } from "./adr-contract.ts";
 import { parseLegalAgentNames } from "./agents.ts";
 import { ATLAS_ASSET, loadPromptAsset, loadRequiredPromptAssets, SKILL_ASSET } from "./assets.ts";
 import { runAtlasGit } from "./atlas-git.ts";
+import { type AtlasDestination, parseAtlasLink } from "./atlas-links.ts";
 import { AtlasLive } from "./atlas-live.ts";
 import {
   type AtlasFilter,
@@ -758,6 +759,8 @@ export default function prometheus(pi: ExtensionAPI): void {
 
   /** Main sessions whose live id may receive `atlas:plans`, keyed by session manager so a session switch follows along. */
   const plansSessions = new Map<object, ExtensionContext>();
+  let activeContext: ExtensionContext | undefined;
+  let openingAtlas = false;
   roadmap.answerPlans(
     (request) => {
       const ctx = [...plansSessions.values()].find((candidate) => candidate.sessionManager.getSessionId() === request.sessionId);
@@ -840,7 +843,9 @@ export default function prometheus(pi: ExtensionAPI): void {
       });
       if (ctx.hasUI && atlasWidgets.get(sessionId) !== false) {
         if (ctx.mode === "tui") {
-          ctx.ui.setWidget(WIDGET_KEY, () => atlasStatusWidget(live), { placement: "aboveEditor" });
+          ctx.ui.setWidget(WIDGET_KEY, () => atlasStatusWidget(live, (destination) => void openAtlasDestination(ctx, destination)), {
+            placement: "aboveEditor",
+          });
         } else if (ctx.mode === "rpc") {
           // RPC clients accept only string-array widgets; publish the latest snapshot at most twice a second.
           let latest = live.snapshot;
@@ -1364,7 +1369,12 @@ export default function prometheus(pi: ExtensionAPI): void {
     if (refusal) commandNotice(ctx, refusal, "error");
   };
 
-  const openPlanView = async (ctx: ExtensionContext, detail: AtlasPlanDetail, mode: AtlasPlanViewMode): Promise<AtlasPlanViewAction> => {
+  const openPlanView = async (
+    ctx: ExtensionContext,
+    detail: AtlasPlanDetail,
+    mode: AtlasPlanViewMode,
+    initial?: { rowId: string; evidence?: boolean },
+  ): Promise<AtlasPlanViewAction> => {
     let view: AtlasPlanView | undefined;
     // The host calls the factory outside any reactive owner: the view's computations live in a root of their own.
     let disposeView: (() => void) | undefined;
@@ -1378,8 +1388,12 @@ export default function prometheus(pi: ExtensionAPI): void {
               mode,
               (file) => fs.readFile(file, "utf8"),
               done,
-              mode === "active" ? liveModels.get(ctx.sessionManager.getSessionId()) : undefined,
+              liveModels.get(ctx.sessionManager.getSessionId())?.snapshot.detail.plan.id === detail.plan.id &&
+                (mode === "active" || mode === "inspect")
+                ? liveModels.get(ctx.sessionManager.getSessionId())
+                : undefined,
               () => ui.size(),
+              initial,
             );
             return view.view();
           }),
@@ -1390,6 +1404,37 @@ export default function prometheus(pi: ExtensionAPI): void {
       disposeView?.();
     }
   };
+
+  async function openAtlasDestination(ctx: ExtensionContext, destination: AtlasDestination): Promise<void> {
+    if (!ctx.hasUI || ctx.mode !== "tui" || !mainSession(ctx) || openingAtlas) return;
+    const sessionId = ctx.sessionManager.getSessionId();
+    openingAtlas = true;
+    try {
+      const detail = await planDetail(ctx, storeFor(ctx), destination.planId);
+      if (ctx.sessionManager.getSessionId() !== sessionId) return;
+      if (destination.rowId && !detail.rows.some((row) => row.id === destination.rowId))
+        throw new Error(`Unknown Atlas row ${destination.rowId}`);
+      await openPlanView(
+        ctx,
+        detail,
+        "inspect",
+        destination.rowId ? { rowId: destination.rowId, evidence: destination.evidence } : undefined,
+      );
+    } catch (error) {
+      if (ctx.sessionManager.getSessionId() === sessionId) notify(ctx, `Atlas inspection refused: ${errorMessage(error)}`, "error");
+    } finally {
+      openingAtlas = false;
+    }
+  }
+
+  const openAtlasCard = (destination: AtlasDestination): void => {
+    if (activeContext) void openAtlasDestination(activeContext, destination);
+  };
+  pi.registerLinkScheme("atlas");
+  pi.on("link_activate", (event, ctx) => {
+    const destination = event.scheme === "atlas" ? parseAtlasLink(event.url) : undefined;
+    if (destination) return openAtlasDestination(ctx, destination);
+  });
 
   /** Exits right away when every row is done; otherwise asks first. Shared progress is always kept. */
   const exitAtlas = async (ctx: ExtensionContext, record: SessionRecord): Promise<void> => {
@@ -1528,6 +1573,7 @@ export default function prometheus(pi: ExtensionAPI): void {
           {
             customType: ATLAS_START_TYPE,
             content: `Execute the approved plan ${plan.name} (${plan.id}) now. Check \`${LEDGER_TOOL}\` status, then dispatch every ready row to its assigned agent.${drift ? `\n${drift}` : ""}`,
+            details: { planId: plan.id },
             display: true,
           },
           { triggerTurn: true, deliverAs: "followUp" },
@@ -2227,7 +2273,7 @@ export default function prometheus(pi: ExtensionAPI): void {
   };
 
   registerMessageTitle(pi, COMMAND_STATUS_TYPE, "Prometheus");
-  registerMessageTitle(pi, ATLAS_START_TYPE, "Atlas");
+  registerMessageTitle(pi, ATLAS_START_TYPE, "Atlas", openAtlasCard);
 
   pi.registerTool({
     name: ACTIVATE_TOOL,
@@ -2654,6 +2700,7 @@ export default function prometheus(pi: ExtensionAPI): void {
       "Read/update the shared approved ledger. Start before task and copy atlas_assignment. Done requires owned final native success plus inspected evidence; HEAVY then needs a fresh independent verifier PASS. Gate/verifier FAIL or INCONCLUSIVE records durable diagnostics; harness verification retains implementation, product/unknown reopens it. A gate start and verify bind a full or confirmation scope, and the task must carry the returned outputSchema; in confirmation scope a FAIL that is not a harness failure and lists at least one finding, all of them new without a severe consequence, is recorded as PASS and its findings are deferred as O. verify lists earlier verifier diagnostic paths and replaces a cancelled verifier directly after native settlement; reopen discards implementation. fail records authenticated terminal outcomes once; native-proven pre-execution dispatch rejection consumes no failures, harness reservation or product-work time and preserves the implementation reservation. Execution stops at consecutive identical counted signatures, three counted failures, the second failure whose child proved the earlier ones fixed and found a different defect (diverging), repeated harness failure, or the approved per-row elapsed limit (default 4h, plan Time limit: <N>h with integer hours 1–72; P1 waiting exempt). Cancel a still-live child at elapsed expiry and observe native settlement. T/D/X elapsed stops retain the implementation attempt: after a retry grant, record its original successfully settled child with done instead of re-dispatching; all evidence checks still apply and recording starts no new clock. For fresh work, reopen to discard it, then start. retry requires a grant; optional timeLimit changes this and later windows only when the user confirms it in the dialog, never by setting. A diverging row takes only the user's answer: accept the remaining finding as a known limitation (retry carries that acceptance text), redo with another design, or continue. Reopen, amendments and replacement children do not reset budgets. fix creates X from F1–F4 or P1, preserving passed gates; a fresh origin child waits for repairs; a fix for F2–F4 is LIGHT. discover adds D before gates or deferred O; triage disposes O; amend records T/D/X acceptance rulings. Missing or corrupt state pauses execution; status lists details.",
     parameters: ledgerParameters,
     ...ledgerCard,
+    renderResult: (result, options, theme, args) => ledgerCard.renderResult(result, options, theme, args, openAtlasCard),
     defaultInactive: true,
     loadMode: "essential",
     approval: "read",
@@ -2662,8 +2709,10 @@ export default function prometheus(pi: ExtensionAPI): void {
       const record = records.get(ctx.sessionManager.getSessionId()) ?? rehydrate(ctx);
       if (!mainSession(ctx) || record?.phase !== "executing") return fail("Atlas execution is not active in this main session.");
       const ownership = record.ownership;
-      if (params.action === "amend") return await recordRuling(ctx, record, params);
-      if (params.action === "retry") return await recordRetryGrant(ctx, record, params);
+      if (params.action === "amend" || params.action === "retry") {
+        const result = await (params.action === "amend" ? recordRuling(ctx, record, params) : recordRetryGrant(ctx, record, params));
+        return { ...result, details: { ...result.details, planId: ownership?.plan.id } };
+      }
       let todoRefresh: string | undefined;
       let completion: Omit<AtlasCompleted, "v" | "at"> | undefined;
       let completedPlan: AtlasPlan | undefined;
@@ -3149,10 +3198,10 @@ export default function prometheus(pi: ExtensionAPI): void {
                 : []),
               ...(report ? [{ type: "text" as const, text: report }] : []),
             ],
-            details: gitEvidence ? { ...result.details, complianceEvidence: gitEvidence } : result.details,
+            details: { ...result.details, planId: ownership?.plan.id, ...(gitEvidence ? { complianceEvidence: gitEvidence } : {}) },
           };
         }
-        return result;
+        return { ...result, details: { ...result.details, planId: ownership?.plan.id } };
       } catch (error) {
         return fail(
           `Ledger operation refused: ${errorMessage(error)}. Execution requires a valid shared approved ledger; /atlas exit remains the user exit.`,
@@ -3837,6 +3886,7 @@ export default function prometheus(pi: ExtensionAPI): void {
     if (!live) return;
     registerAtlasModelRole(live.settings);
     plansSessions.set(ctx.sessionManager, ctx);
+    activeContext = ctx;
   };
 
   pi.on("session_start", async (_event, ctx) => {
@@ -3880,6 +3930,7 @@ export default function prometheus(pi: ExtensionAPI): void {
     tierJudges.delete(sessionId);
     tierJudgeSettings.delete(sessionId);
     plansSessions.delete(ctx.sessionManager);
+    if (activeContext?.sessionManager === ctx.sessionManager) activeContext = undefined;
     herdrDag.release(sessionId, "shutdown");
     clearObservation(ctx, sessionId);
     const record = records.get(sessionId);
