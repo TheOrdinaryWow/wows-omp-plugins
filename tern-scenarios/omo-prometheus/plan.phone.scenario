@@ -1,17 +1,15 @@
 shot list
 # expect-layout omo-prometheus-console-layout-list
-touch tap 1 100 290
-wait 650
-shot _settle-detail
+tap .omo-prometheus-console-layout-list .sf-item:nth-child(2)
+settle .omo-prometheus-console-layout-back button
 shot detail
 # expect-layout omo-prometheus-console-layout-back
-touch tap 1 44 256
-wait 650
-shot _settle-back
+tap .omo-prometheus-console-layout-back button
+settle .omo-prometheus-console-layout-list .sf-item
 shot back
 # expect-layout omo-prometheus-console-layout-list
-touch tap 1 103 156
-wait 650
-shot _settle-timeline
+tap .sf-tabs .sf-tab:nth-child(2)
+settle .sf-tabs .sf-tab:nth-child(2).on
+settle .omo-prometheus-console-layout-detail
 shot timeline
 # expect-layout omo-prometheus-console-layout-detail
