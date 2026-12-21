@@ -4,12 +4,16 @@ import type { AgentEvent } from "@oh-my-pi/pi-agent-core";
 import { ThinkingLevel } from "@oh-my-pi/pi-agent-core/thinking";
 import type { AssistantMessage, Model } from "@oh-my-pi/pi-ai";
 import { buildModel } from "@oh-my-pi/pi-catalog/build";
-import type { CompactOptions, ExtensionAPI, ExtensionContext } from "@oh-my-pi/pi-coding-agent";
+import type { CompactOptions, ExtensionAPI, ExtensionContext, ExtensionCustomFactory, ExtensionUiHost } from "@oh-my-pi/pi-coding-agent";
+import { KeybindingsManager } from "@oh-my-pi/pi-coding-agent/config/keybindings/keybindings";
 import { formatModelStringWithRouting } from "@oh-my-pi/pi-coding-agent/config/model-resolver";
 import { Settings } from "@oh-my-pi/pi-coding-agent/config/settings";
 import type { AgentSession } from "@oh-my-pi/pi-coding-agent/session/agent-session";
 import { buildBranchContext } from "@oh-my-pi/pi-coding-agent/session/session-context";
 import type { SessionEntry } from "@oh-my-pi/pi-coding-agent/session/session-entries";
+import type { UiNode } from "@oh-my-pi/pi-tui";
+import { createTestTerminal } from "@oh-my-pi/pi-tui/testing/terminal";
+import { loadThemeSync } from "@oh-my-pi/pi-tui/theme/loader";
 
 import { parseHeadlessArgs } from "../plugins/switch-until/src/args.ts";
 import { buildJudgeState, qualifiesForJudgment } from "../plugins/switch-until/src/evidence.ts";
@@ -490,7 +494,7 @@ function hostFixture(
       return delivery;
     },
     settle: () => handlers.get("session_stop")?.({ type: "session_stop", signal: new AbortController().signal }, ctx),
-    command: (args: string) => command(args, ctx),
+    command: (args: string, context = ctx) => command(args, context),
     requestModel: async () => {
       blocked = false;
       for (const hook of preflight) await hook(new AbortController().signal);
@@ -748,6 +752,42 @@ describe("registered switch-until lifecycle", () => {
     expect(await resumed.requestModel()).toBe("openrouter/test/temporary");
   });
 
+  test("closes the status view without ending the active run", async () => {
+    const f = hostFixture({ judge: async () => 0.42 });
+    await f.command(startCommand);
+    await f.emit("turn_end", f.recordTurn("Work remains"));
+    await f.settle();
+    let shown = "";
+    const ctx: ExtensionContext = {
+      ...f.ctx,
+      mode: "tui",
+      hasUI: true,
+      ui: {
+        ...f.ctx.ui,
+        async custom<T>(factory: ExtensionCustomFactory<T>): Promise<T> {
+          const { promise, resolve } = Promise.withResolvers<T>();
+          const host: ExtensionUiHost = { size: () => ({ columns: 90, rows: 35 }), requestRender() {}, suspend: (run) => run() };
+          const theme = loadThemeSync("dark");
+          const root = (await factory(host, theme as never, KeybindingsManager.inMemory(), resolve)) as UiNode;
+          const term = createTestTerminal(() => ({ dock: root }), { columns: 90, rows: 35, theme });
+          try {
+            term.focus(root);
+            shown = term.screen().join("\n");
+            term.press("escape");
+            return await promise;
+          } finally {
+            term.dispose();
+          }
+        },
+      },
+    };
+    await f.command("status", ctx);
+    expect(shown).toContain("Ship the fix");
+    expect(shown).toContain("42.0% P(met)");
+    expect(await f.requestModel()).toBe("openrouter/test/temporary");
+    expect(f.swaps).toHaveLength(1);
+  });
+
   test("reports the completed branch's end reason and judgment without reviving the status line", async () => {
     const f = hostFixture({ judge: async () => 0.99 });
     await f.command(startCommand);
@@ -757,7 +797,7 @@ describe("registered switch-until lifecycle", () => {
     resumed.ctx.hasUI = true;
     await resumed.emit("session_start");
     await resumed.command("status");
-    expect(resumed.status).toEqual([undefined]);
+    expect(resumed.status).toEqual([]);
     expect(resumed.notices.at(-1)).toContain("Goal met");
     expect(resumed.notices.at(-1)).toMatch(/99\.0% P\(met\) at \d{4}-\d{2}-\d{2}T.*judge favored met/);
   });

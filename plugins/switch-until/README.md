@@ -28,7 +28,7 @@ You need OMP 19.8.1 or newer and a judgment model behind OMP's `judge` role. The
 1. Run `/switch-until`. A model picker opens. Choose the model to switch to.
 2. Type the goal at "Until what?", for example `the migration tests pass`. The goal must fit on one line.
 3. Type extra guidance at "Additional context (optional)", or submit an empty box to skip it.
-4. The session switches. The status line shows `until:` followed by your goal.
+4. The session switches. Run `/switch-until status` to see the active goal and both models.
 5. When the judge finds the goal met, the plugin switches back and posts a notice that names the model it restored.
 
 ## Usage
@@ -57,7 +57,7 @@ The judge is a model, so it can switch back a little early or a little late. `/s
 
 ### Check or stop a switch
 
-- `/switch-until status` shows the temporary model, the model to restore, the goal, whether extra context is set, the elapsed time, the number of judged turns, and the last judgment with its probability and time. After a switch has ended, it shows how the switch ended, along with the goal and the last judgment.
+- `/switch-until status` opens a read-only view of the goal, temporary model, restore model, extra context, elapsed time, judged turns, and the latest judgment with its probability and time. After a switch ends, the view shows the last run and how it ended.
 - `/switch-until cancel` switches back to your original model right away.
 
 ### Replace a switch

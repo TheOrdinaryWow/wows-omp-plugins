@@ -1,0 +1,9 @@
+set -eu
+now=$(date -u +%Y-%m-%dT%H:%M:%S.000Z)
+started=$(( $(date +%s) * 1000 - 60000 ))
+cat > switch-fixture.jsonl <<EOF
+{"type":"session","version":3,"id":"9c770ef1-e934-4fa8-ba6a-f4538f5a3477","timestamp":"$now","cwd":"$PWD"}
+{"type":"model_change","id":"model","parentId":null,"timestamp":"$now","model":"openai/fixture-main","role":"temporary"}
+{"type":"custom","customType":"switch-until","id":"run","parentId":"model","timestamp":"$now","data":{"version":1,"kind":"start","run":{"id":"review","original":{"provider":"openai","id":"fixture-review","selector":"openai/fixture-review","thinking":"medium"},"target":{"provider":"openai","id":"fixture-main","selector":"openai/fixture-main"},"goal":"Review the release checklist and confirm the handoff notes are complete.","englishGoal":"Review the release checklist and confirm the handoff notes are complete.","context":"Check the pending items before publishing.","startedAt":$started}}}
+{"type":"custom","customType":"switch-until","id":"verdict","parentId":"run","timestamp":"$now","data":{"version":1,"kind":"judgment","id":"review","judgedTurns":2,"turns":3,"judgment":{"probability":0.42,"at":$started,"evidenceId":"fixture-turn"}}}
+EOF

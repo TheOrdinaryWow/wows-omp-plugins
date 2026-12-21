@@ -43,6 +43,7 @@ import {
   type UntilEntry,
   type UntilRecord,
 } from "#src/state.ts";
+import { describeStatus, REASONS, showStatus } from "#src/status.ts";
 import { TranslationCache } from "#src/translation-cache.ts";
 
 type RestoreReason = Decision | "cancel";
@@ -61,37 +62,6 @@ interface RunningUntil {
   rebuilding?: boolean;
   pending?: RestoreReason;
   handoff?: Promise<void>;
-}
-
-const REASONS: Record<NonNullable<UntilRecord["ended"]>, string> = {
-  met: "Goal met",
-  cancel: "Switch-until cancelled",
-  "foreign-change": "Session model changed",
-  limit: "Switch-until reached a limit",
-  "turn-limit": "Switch-until reached its turn limit",
-  "time-limit": "Switch-until reached its time limit",
-};
-
-function describeJudgment(run: ActiveUntil): string {
-  const last = run.lastJudgment;
-  return last
-    ? `${(last.probability * 100).toFixed(1)}% P(met) at ${new Date(last.at).toISOString()} (${
-        last.probability > 0.5 ? "judge favored met" : last.probability < 0.5 ? "judge favored not met" : "judge was evenly split"
-      })`
-    : "none yet";
-}
-
-function describeStatus(run: ActiveUntil): string {
-  const elapsed = Math.max(0, Math.floor((Date.now() - run.startedAt) / 1000));
-  return [
-    `Temporary model: ${run.target.selector} (${run.target.thinking ?? "default"} thinking)`,
-    `Restore model: ${run.original.selector} (${run.original.thinking ?? "default"} thinking)`,
-    `Goal: ${run.goal}`,
-    `Additional context: ${run.context ? "present" : "none"}`,
-    `Elapsed: ${Math.floor(elapsed / 3600)}h ${Math.floor((elapsed % 3600) / 60)}m ${elapsed % 60}s`,
-    `Judged turns: ${run.judgedTurns} of ${run.turns}`,
-    `Last judgment: ${describeJudgment(run)}`,
-  ].join("\n");
 }
 
 async function readSettings(ctx: ExtensionContext): Promise<UntilSettings> {
@@ -193,10 +163,6 @@ export function registerSwitchUntil(pi: ExtensionAPI, deps: SwitchUntilDependenc
       },
     };
     active = current;
-    if (ctx.hasUI) {
-      const goal = Array.from(run.goal);
-      ctx.ui.setStatus(ENTRY_TYPE, `until: ${goal.length > 40 ? `${goal.slice(0, 39).join("")}…` : run.goal}`);
-    }
     return current;
   }
 
@@ -206,7 +172,6 @@ export function registerSwitchUntil(pi: ExtensionAPI, deps: SwitchUntilDependenc
     active?.controller.abort();
     active = undefined;
     queuedJudgment = undefined;
-    if (ctx.hasUI) ctx.ui.setStatus(ENTRY_TYPE, undefined);
   }
 
   function isCurrent(ctx: ExtensionContext, current: RunningUntil): boolean {
@@ -231,14 +196,17 @@ export function registerSwitchUntil(pi: ExtensionAPI, deps: SwitchUntilDependenc
     return { latest, explicit: true };
   }
 
-  function stillOwnsModel(ctx: ExtensionContext, current: RunningUntil): boolean {
-    if (!isCurrent(ctx, current) || current.rebuilding) return false;
+  function ownsModel(ctx: ExtensionContext, current: RunningUntil): boolean {
     const model = ctx.models.current();
     const { latest, explicit } = modelChanges(ctx.sessionManager.getBranch(), current.modelEntryId);
-    if (model && !explicit) {
-      const selector = modelLabel(model);
-      if (selector === current.run.target.selector || (latest?.resolvedModelIsFallback && latest.model === selector)) return true;
-    }
+    if (!model || explicit) return false;
+    const selector = modelLabel(model);
+    return selector === current.run.target.selector || (latest?.resolvedModelIsFallback === true && latest.model === selector);
+  }
+
+  function stillOwnsModel(ctx: ExtensionContext, current: RunningUntil): boolean {
+    if (!isCurrent(ctx, current) || current.rebuilding) return false;
+    if (ownsModel(ctx, current)) return true;
     persist({ kind: "end", id: current.run.id, reason: "foreign-change" });
     detach(ctx);
     notice(ctx, "Switch-until ended because the session model changed.");
@@ -529,24 +497,26 @@ export function registerSwitchUntil(pi: ExtensionAPI, deps: SwitchUntilDependenc
     handler: async (args, ctx) => {
       if (ctx.agent.kind !== "main") return;
       const raw = args.trim();
+      if (raw === "status") {
+        const current = active && isCurrent(ctx, active) ? active : undefined;
+        const last = current ? undefined : readWorkflow(ctx.sessionManager.getBranch());
+        const status = current
+          ? {
+              run: current.run,
+              ended: !switching && !current.rebuilding && !ownsModel(ctx, current) ? ("foreign-change" as const) : undefined,
+            }
+          : last?.ended
+            ? last
+            : undefined;
+        if (ctx.hasUI && ctx.mode === "tui") await showStatus(ctx, status);
+        else notice(ctx, describeStatus(status));
+        return;
+      }
       if (switching) {
         notice(ctx, "A switch-until model change is already in progress.", "warning");
         return;
       }
       if (active) stillOwnsModel(ctx, active);
-      if (raw === "status") {
-        if (active) notice(ctx, describeStatus(active.run));
-        else {
-          const last = readWorkflow(ctx.sessionManager.getBranch());
-          notice(
-            ctx,
-            last?.ended
-              ? `Last switch-until: ${REASONS[last.ended]}.\nGoal: ${last.run.goal}\nLast judgment: ${describeJudgment(last.run)}`
-              : "No switch-until is active.",
-          );
-        }
-        return;
-      }
       if (raw === "cancel") {
         if (active) await finish(ctx, active, "cancel");
         else notice(ctx, "No switch-until is active.");

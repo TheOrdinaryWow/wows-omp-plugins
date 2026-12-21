@@ -28,7 +28,7 @@ omp plugin install switch-until@wows-omp-plugins
 1. 运行 `/switch-until`，打开模型选择器，选好要切换到的模型。
 2. 在 "Until what?" 里输入目标，比如 `迁移测试全部通过`。目标要写在一行内。
 3. 在 "Additional context (optional)" 里输入补充说明。不需要的话直接提交空内容。
-4. 会话切换完成。状态栏会显示 `until:` 加上你的目标。
+4. 会话切换完成。运行 `/switch-until status` 可以查看当前目标、临时模型和要恢复的模型。
 5. 判定模型认定目标达成后，插件会切回原来的模型，并发出一条通知，说明恢复到了哪个模型。
 
 ## 用法
@@ -57,7 +57,7 @@ omp plugin install switch-until@wows-omp-plugins
 
 ### 查看或停止切换
 
-- `/switch-until status` 显示临时使用的模型、要恢复的模型、目标、是否设置了补充说明、已经过去的时间、已判定的轮数，以及最近一次判定的概率和时间。切换结束后，它会显示结束的原因、目标和最近一次判定。
+- `/switch-until status` 打开只读面板，显示目标、临时模型、恢复模型、是否设置了补充说明、经过的时间、已判定的轮数，以及最近一次判定的概率和时间。切换结束后，面板会显示上一次运行及其结束原因。
 - `/switch-until cancel` 立刻切回原来的模型。
 
 ### 替换正在进行的切换

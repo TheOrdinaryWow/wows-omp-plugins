@@ -1,0 +1,24 @@
+providers:
+  openai:
+    api: openai-responses
+    baseUrl: http://127.0.0.1:1/v1
+    apiKey: scenario-only
+    models:
+      - id: fixture-main
+        name: Fixture Main
+        contextWindow: 64000
+        maxTokens: 4096
+      - id: fixture-review
+        name: Fixture Review
+        contextWindow: 128000
+        maxTokens: 8192
+        reasoning: true
+        thinking:
+          mode: effort
+          efforts: [low, medium, high]
+          defaultLevel: medium
+      - id: fixture-judge
+        api: openai-decisions
+        name: Fixture Judge
+        contextWindow: 128000
+        maxTokens: 4096

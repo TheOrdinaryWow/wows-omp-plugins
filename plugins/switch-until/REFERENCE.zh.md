@@ -69,7 +69,7 @@ TUI 中的选择器是一个可搜索的 `picker` 面板，显示在底部浮层
 
 新切换成功保存后，或恢复的切换重新取得模型控制权后，如果会话启用了 `prewalk.auto`，或 `getPrewalkState()` 查到待执行的 prewalk，插件就调用 `session.disarmPrewalk()`。这会取消待执行的 prewalk，并在本会话内关闭自动 prewalk，直到运行 `/new`。开始切换时如果关闭了 prewalk，通知会显示 “Auto prewalk is off for this session until /new.”。
 
-比较发生在：每轮开始和结束时、每次判定前后、恢复前、每次定时器触发时、`context` 处理器中、切换进行时的命令处理器中、设置阶段，以及因待处理的上限而被拦住的请求准备中止之前，还有 `retry_fallback_applied` 事件中。不一致时写入 reason 为 `foreign-change` 的 `end` 记录，清除状态栏，并发出通知。不做恢复。
+每轮开始和结束时、每次判定前后、恢复前、定时器触发时、注入补充说明时、处理 `status` 以外的命令时、设置阶段、因达到上限而准备中止请求前，以及收到 `retry_fallback_applied` 事件时，插件都会检查模型是否仍由本次切换管理。模型已被外部切换时，插件会写入原因为 `foreign-change` 的 `end` 记录并发出通知。
 
 ### 定时器与停止规则
 
@@ -210,8 +210,6 @@ Plugin state:
 
 ## 状态与通知
 
-有界面时，状态栏是 `ctx.ui.setStatus("switch-until", "until: <目标>")`。目标截到 40 个码位，第 39 个之后接 `…`。运行状态脱离时清除状态栏。
-
 有界面时，通知通过 `ctx.ui.notify(text, level)` 发出。无界面时，通过 `pi.sendMessage({ customType: "switch-until", content, display: true, excludeFromContext: true })` 发出。
 
 设置完成时的通知是 `Switched to <目标模型> (<思考档位> thinking) until: <目标>`。
@@ -226,13 +224,13 @@ Plugin state:
 
 恢复失败时，以 error 级别显示 `Switch-until could not restore the model. <原因>`，并在 60 秒后重试。判定失败时，以 warning 级别显示 `Switch-until judgment failed. <原因>`。
 
-`/switch-until status` 输出临时模型和思考档位、恢复模型和思考档位、目标、是否有补充说明、已用时间（时、分、秒）、已判定轮数与总轮数，以及最近一次判定的概率、时间和简短解读。概率高于 0.5 时解读为 “judge favored met”，低于 0.5 为 “judge favored not met”，等于 0.5 为 “judge was evenly split”。
+`/switch-until status` 在 Tern 中打开 `ctx.ui.custom` 浮层，在终端中打开带边框的面板。面板显示临时模型、恢复模型及两者的思考档位、目标、是否设置了补充说明、已用时间，以及已判定轮数和总轮数。判定区显示最近一次判定的概率和时间。概率高于 0.5 时显示 “judge favored met”，低于 0.5 时显示 “judge favored not met”，等于 0.5 时显示 “judge was evenly split”。
 
-没有活动切换、但上一次运行已经结束时，状态会改为输出 `Last switch-until: <原因>.`、目标和最近一次判定。原因包括 `Goal met`、`Switch-until cancelled`、`Session model changed`、`Switch-until reached its turn limit` 和 `Switch-until reached its time limit`。
+上一次运行已经结束时，面板会显示结束原因，并省略已用时间。命令只读取正在进行的运行或分支记录。RPC 和 ACP 收到文字通知，无界面会话收到显示消息。
 
 ## 运行模式
 
-- TUI（`ctx.mode === "tui"`）：模型选择浮层、通知和状态栏。
+- TUI（`ctx.mode === "tui"`）：模型选择器、状态面板和通知。
 - 其他有界面的模式，比如提供对话框的 RPC 和 ACP 宿主：模型选择用 `ctx.ui.select`，目标用 `input`，补充说明用 `editor`，替换时用 `confirm`。插件根据 `ctx.mode` 和 `ctx.hasUI` 分支，而不是根据宿主的名字。
 - 无界面（headless）：只能使用命令形式，即 `/switch-until <模型> --until "<目标>" [--context "<文本>"]`。解析器接受双引号值（支持 `\"` 和 `\\` 转义）、单引号值和裸词。标志必须是裸词。`--until` 必填。以 `--` 开头的裸值会被拒绝。目标必须在一行内。已有切换时拒绝新的切换，必须先取消。不询问替换确认。通知以显示消息的形式发出。
 - `status` 和 `cancel` 在所有模式下都可用。参数补全会提供 `status`、`cancel` 以及会话模型列表中的模型标签。前缀含空白时不返回任何补全。

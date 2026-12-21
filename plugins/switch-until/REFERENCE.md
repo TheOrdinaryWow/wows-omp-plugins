@@ -69,7 +69,7 @@ An automatic fallback is accepted as the same run. Ownership starts at the `star
 
 The plugin calls `session.disarmPrewalk()` once a new switch is saved or a resumed switch has reclaimed the model. It does so when the effective `prewalk.auto` setting is enabled or `getPrewalkState()` reports a pending prewalk. This cancels the pending handoff and keeps auto prewalk off in that session until `/new`. When starting a switch disarms prewalk, the notice includes "Auto prewalk is off for this session until /new."
 
-The comparison runs at turn start and turn end, before and after each judgment, before a restore, on each timer fire, in the `context` handler, in the command handler when a switch is active, during setup, before a request held for a pending limit is stopped, and on the `retry_fallback_applied` event. A mismatch writes an `end` entry with reason `foreign-change`, clears the status line, and notifies. Nothing is restored.
+The comparison runs at turn start and turn end, before and after each judgment, before a restore, on each timer fire, in the `context` handler, in the command handler for commands other than `status`, during setup, before a request held for a pending limit is stopped, and on the `retry_fallback_applied` event. A mismatch writes an `end` entry with reason `foreign-change` and posts a notice.
 
 ### Timers and stop rules
 
@@ -210,8 +210,6 @@ Rebuilding state walks the current branch in order:
 
 ## Status and notices
 
-With UI, the status line is `ctx.ui.setStatus("switch-until", "until: <goal>")`. The goal is cut to 40 code points, with `…` after the 39th. The status line is cleared when the run detaches.
-
 Notices go to `ctx.ui.notify(text, level)` with UI. Without UI they go to `pi.sendMessage({ customType: "switch-until", content, display: true, excludeFromContext: true })`.
 
 Setup sends `Switched to <target> (<thinking> thinking) until: <goal>`.
@@ -226,13 +224,13 @@ Restore notices read:
 
 A failed restore shows `Switch-until could not restore the model. <reason>` at error level and retries in 60 seconds. A failed judgment shows `Switch-until judgment failed. <reason>` at warning level.
 
-`/switch-until status` prints the temporary model and thinking, the restore model and thinking, the goal, whether context is present, elapsed time as hours, minutes and seconds, judged turns against total turns, and the last judgment with its probability, time and a short reading. The reading is "judge favored met" above 0.5, "judge favored not met" below 0.5, and "judge was evenly split" at 0.5.
+`/switch-until status` opens a `ctx.ui.custom` overlay in Tern and a framed view in the terminal. The view shows the temporary and restore models and thinking levels, goal, whether context is present, elapsed time, and judged turns. The judgment section shows the probability and time. It reads "judge favored met" above 0.5, "judge favored not met" below 0.5, and "judge was evenly split" at 0.5.
 
-When no switch is active but the last run has ended, status prints `Last switch-until: <reason>.`, the goal, and the last judgment instead. The reasons are `Goal met`, `Switch-until cancelled`, `Session model changed`, `Switch-until reached its turn limit` and `Switch-until reached its time limit`.
+When the latest run has ended, the view shows its end reason and omits elapsed time. The command reads the current run or branch ledger without changing the run. RPC and ACP receive a text notice and headless sessions receive a display message.
 
 ## Modes
 
-- TUI (`ctx.mode === "tui"`): the picker overlay, notifications and the status line.
+- TUI (`ctx.mode === "tui"`): the model picker, status view and notifications.
 - Other modes with UI, such as RPC and ACP hosts that provide dialogs: `ctx.ui.select` for the model, `input` for the goal, `editor` for the context and `confirm` when replacing. The plugin branches on `ctx.mode` and `ctx.hasUI`, not on the host's name.
 - Headless (no UI): only the command form works. Use `/switch-until <model> --until "<goal>" [--context "<text>"]`. The parser accepts double-quoted values with `\"` and `\\` escapes, single-quoted values, and bare words. Flags must be bare words. `--until` is required. A bare value that starts with `--` is rejected. The goal must be on one line. A switch that is already active is refused, so it must be cancelled first. No replacement confirmation is asked. Notices become display messages.
 - `status` and `cancel` work in every mode. Argument completion offers `status`, `cancel` and the model labels from the session's model list. It returns nothing when the prefix has whitespace.

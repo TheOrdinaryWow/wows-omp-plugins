@@ -1,0 +1,11 @@
+startup:
+  quiet: false
+  checkUpdate: false
+providers:
+  cacheWarming: off
+enabledModels:
+  - openai/fixture-main
+  - openai/fixture-review
+modelRoles:
+  default: openai/fixture-main
+  judge: openai/fixture-judge

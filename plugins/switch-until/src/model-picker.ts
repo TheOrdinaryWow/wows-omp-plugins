@@ -4,9 +4,50 @@ import { clampThinkingLevelForModel, getSupportedEfforts } from "@oh-my-pi/pi-ca
 import { formatModelStringWithRouting } from "@oh-my-pi/pi-coding-agent/config/model-resolver";
 import type { ConfiguredThinkingLevel } from "@oh-my-pi/pi-coding-agent/utils/render-utils";
 import { batch, computed, type KeyEvent, signal, type UiNode } from "@oh-my-pi/pi-tui";
+import { installNativeStylesheet } from "@oh-my-pi/pi-tui/native/stylesheets";
 import type { TspPickerAction, TspPickerItem, TspPickerLevel, TspSpan, TspText } from "@oh-my-pi/pi-wire";
 
 import { h, span } from "#src/tsp.ts";
+
+installNativeStylesheet(
+  "switch-until-picker",
+  `
+  .sf-picker[data-role="switch-until.picker"].sz-md .pk-head {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: 6px 10px;
+    height: auto;
+    padding: 12px 16px 8px;
+  }
+  .sf-picker[data-role="switch-until.picker"].sz-md .pk-head > .pk-title {
+    grid-column: 2;
+    grid-row: 1;
+    flex-direction: column;
+    align-items: start;
+    text-align: left;
+    max-width: none;
+    gap: 3px;
+  }
+  .sf-picker[data-role="switch-until.picker"].sz-md .pk-title > .sub {
+    display: block;
+    white-space: normal;
+  }
+  .sf-picker[data-role="switch-until.picker"].sz-md .pk-head > .pk-search {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    margin: 0;
+  }
+  html.tn-phone .sf-picker[data-role="switch-until.picker"].ph.sz-md .pk-head {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 4px 16px 8px;
+  }
+  html.tn-phone .sf-picker[data-role="switch-until.picker"].ph.sz-md .pk-head > .pk-title {
+    grid-column: 1;
+    margin-right: 70px;
+  }
+  `,
+);
 
 export interface ModelPickerOptions {
   /** Models in display order. */
@@ -42,11 +83,6 @@ const STEP_LABELS: Readonly<Record<string, string>> = {
   xhigh: "XHigh",
   max: "Max",
 };
-
-const ACTIONS: readonly TspPickerAction[] = [
-  { id: "pick", label: "Switch", keys: ["enter"], primary: true },
-  { id: "close", label: "Cancel", keys: ["esc"], end: true },
-];
 
 /** `model`'s thinking steps (auto, off, its efforts) showing `level`, clamped to its ladder; frozen without efforts. */
 export function thinkingSlider(model: Model, level: ConfiguredThinkingLevel | undefined): ThinkingSlider {
@@ -179,6 +215,9 @@ export function modelPickerView(options: ModelPickerOptions): UiNode {
   const onKey = (key: KeyEvent): boolean => {
     if (key.kind === "release") return false;
     switch (key.id) {
+      case "enter":
+        pick(selected.peek());
+        return true;
       case "left":
       case "right":
         stepThinking(key.id === "left" ? -1 : 1);
@@ -190,8 +229,8 @@ export function modelPickerView(options: ModelPickerOptions): UiNode {
         setQuery("");
         return true;
       case "escape":
-        if (query.peek() === "") return false;
-        setQuery("");
+        if (query.peek()) setQuery("");
+        else options.onCancel();
         return true;
     }
     if (!isPrintable(key.text)) return false;
@@ -227,10 +266,11 @@ export function modelPickerView(options: ModelPickerOptions): UiNode {
   };
 
   return h("picker", {
+    role: "switch-until.picker",
     title: TITLE,
     subtitle: STATUS,
     icon: "cpu",
-    noun: "models",
+    noun: "temporary models",
     size: "md",
     layout: "rows",
     preview: "none",
@@ -245,7 +285,11 @@ export function modelPickerView(options: ModelPickerOptions): UiNode {
     total: entries.length,
     empty: () => (entries.length === 0 ? "No models available" : "No models match"),
     level,
-    actions: ACTIONS,
+    actions: (): TspPickerAction[] => [
+      ...(query() ? [{ id: "clear", label: "Clear search", keys: ["esc"], end: true }] : []),
+      { id: "close", label: "Cancel", keys: query() ? undefined : ["esc"], end: true },
+      { id: "pick", label: "Switch", keys: ["enter"], primary: true, disabled: selected() === null ? true : undefined },
+    ],
     term: () => {
       const shown = slider();
       const steps = shown && !shown.disabled ? " · ←→ thinking" : "";
