@@ -17,7 +17,7 @@
 omp plugin install omp-herdr-dag@wows-omp-plugins
 ```
 
-安装后重启 OMP。会话内的依赖图需要 OMP 19.8.1 或更高版本。可选的侧边窗格需要 Herdr，以及能够通过 `PATH` 或 `viewerRuntime` 找到的 Bun。窗格支持 Linux，macOS 使用同一套代码。
+安装后重启 OMP。会话内的依赖图需要 OMP 19.8.1 或更高版本。可选的侧边窗格需要 Herdr，以及能够通过 `PATH` 或 `viewerRuntime` 找到的 Bun。窗格支持 Linux；macOS 使用同一套代码，但没有测试过；不支持 Windows。
 
 ## 快速上手
 

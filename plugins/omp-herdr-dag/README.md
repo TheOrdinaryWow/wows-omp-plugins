@@ -17,7 +17,7 @@ Open a live graph of todos, approved plans and Atlas plans from `omo-prometheus`
 omp plugin install omp-herdr-dag@wows-omp-plugins
 ```
 
-Restart OMP after installing. The in-session graph requires OMP 19.8.1 or newer. The optional side pane requires Herdr and a Bun executable on `PATH` or in `viewerRuntime`. The pane supports Linux and uses the same code on macOS.
+Restart OMP after installing. The in-session graph requires OMP 19.8.1 or newer. The optional side pane requires Herdr and a Bun executable on `PATH` or in `viewerRuntime`. The pane supports Linux; macOS uses the same code but has not been tested, and Windows is not supported.
 
 ## Quick start
 
