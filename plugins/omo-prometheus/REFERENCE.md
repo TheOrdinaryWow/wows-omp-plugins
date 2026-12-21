@@ -299,6 +299,8 @@ In Tern, Atlas Dispatch shows each plan's status and completed row count. Pointe
 
 Ledger and start receipts store the stable plan ID in their display details. Open plan, Open row and Open evidence buttons resolve the shared bundle in the current session and open a read-only plan view, selecting the named row where applicable. The TUI also registers `atlas:<plan-id>[/<row-id>]` for read-only link activation when the host's extension links are enabled. This is distinct from the approved artifact reference `atlas://<plan-id>/plan.md` used by the execution protocol.
 
+Run `bun run tern:shot omo-prometheus` for the Dispatch, plan, and dock scenarios. Their seed invokes `AtlasStore.create` in the harness's isolated `.tern-fixture` session directory. The dock session also restores an in-progress row reserved for a dispatch retry, so it shows activity without contacting a model.
+
 ## Ownership
 
 While native child work is running, its session keeps ownership of the plan until that work reports a final result, and other sessions cannot write to it. When another agent wakes a finished child and that turn ends without `yield`, the host reports no native result for it: the turn stops holding the plan once the host reports it finished, and its output never counts as evidence. A plan can be recovered when its owning session has provably died; recovery is refused when ownership is unclear or belongs to another host. When a child's end cannot be confirmed, for example after its wake job was cancelled, the plan stays owned until the original OMP process exits. Research children never hold ownership. Deleting a plan is refused while a live session owns it or native work is pending.

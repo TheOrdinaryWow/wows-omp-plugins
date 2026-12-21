@@ -1,6 +1,7 @@
 import { join } from "node:path";
 
 import { AtlasStore } from "../.omp/dev-marketplace/plugins/omo-prometheus/src/atlas-store.ts";
+import { recordFailure, startRow } from "../.omp/dev-marketplace/plugins/omo-prometheus/src/ledger.ts";
 
 const cwd = process.cwd();
 const fixtureDir = join(cwd, ".tern-fixture");
@@ -25,12 +26,31 @@ await store.create({
   proposedByToolCallId: "fixture-receipt",
   availableAgents: ["task", "deep-low", "reviewer"],
 });
+const activeId = "atlas-fixture-active";
+await store.acquire(plan.id, activeId);
+await store.transaction(plan.id, activeId, (ledger) => {
+  const row = startRow(ledger, "T1", undefined, ["task", "deep-low", "reviewer"]);
+  recordFailure(ledger, row, {
+    outcomeKey: "fixture-dispatch-refused",
+    attempt: row.attempt,
+    toolCallId: "fixture-task",
+    sessionId: activeId,
+    at: Date.now(),
+    origin: "dispatch",
+    failureClass: "harness",
+    check: "Child dispatch",
+    firstError: "Waiting for a worker slot",
+    signature: "",
+    evidence: "The rejected dispatch reserved the row for a retry.",
+  });
+});
+await store.release(plan.id, activeId);
 const session = (id) => ({ type: "session", version: 3, id, timestamp, cwd });
 await Bun.write(join(fixtureDir, "dispatch.jsonl"), `${JSON.stringify(session("atlas-fixture-dispatch"))}\n`);
 await Bun.write(
   join(fixtureDir, "active.jsonl"),
   `${[
-    session("atlas-fixture-active"),
+    session(activeId),
     {
       type: "custom",
       id: "atlas-state",

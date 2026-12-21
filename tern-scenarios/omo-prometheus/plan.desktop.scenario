@@ -1,4 +1,5 @@
-key Tab
-wait 350
+click ".sf-tabs .sf-tab:nth-child(2)"
+wait 650
+shot _settle-timeline
 shot timeline
 # expect-layout omo-prometheus-console-layout-detail

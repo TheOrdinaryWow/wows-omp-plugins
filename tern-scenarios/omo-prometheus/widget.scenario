@@ -1,2 +1,3 @@
 wait 500
 shot widget
+# expect-layout sf-button.sm.quiet
