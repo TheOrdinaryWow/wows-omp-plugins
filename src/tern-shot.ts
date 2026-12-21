@@ -10,9 +10,9 @@ import { installPlugins, prepareRun, run, writeLauncher } from "./tern-shot-runt
 const USAGE = `Usage: bun run tern:shot <plugin> [scenario...] [--device desktop|phone|both] [--keep] [--omp PATH]
 
 Requires Tern 1.0.1-compatible tooling and omp. With no scenario names, runs all
-<name>.scenario files in tern-scenarios/<plugin>/. A <name>.phone.scenario
-file can add phone-only steps after the shared scenario. Use Tern commands
-such as run "/snippets", touch tap 1 X Y, and shot NAME.
+<name>.scenario files in tern-scenarios/<plugin>/. Optional <name>.desktop.scenario
+and <name>.phone.scenario files add steps after the shared scenario on that
+device. Use Tern commands such as run "/snippets", touch tap 1 X Y, and shot NAME.
 A comment '# expect-layout PATH' after a shot requires a visible element
 whose layout path contains PATH.
 
@@ -42,7 +42,6 @@ async function readScenario(directory: string, name: string) {
   const source = join(directory, `${name}.scenario`);
   const text = await Bun.file(source).text();
   if (!text.trim()) throw new Error(`Empty scenario ${relative(REPO_ROOT, source)}`);
-  const phone = await optionalText(join(directory, `${name}.phone.scenario`));
   const metadataFile = join(directory, `${name}.json`);
   const metadata = await optionalText(metadataFile);
   const config: unknown = metadata ? JSON.parse(metadata) : {};
@@ -63,7 +62,7 @@ async function readScenario(directory: string, name: string) {
   const plugins: string[] = "plugins" in config && Array.isArray(config.plugins) ? config.plugins : [];
   const readyText = "readyText" in config && typeof config.readyText === "string" ? config.readyText : "No default model selected";
   const session = "session" in config && typeof config.session === "string" ? config.session : undefined;
-  return { name, text, phone, plugins, readyText, session, persistSession: "persistSession" in config && config.persistSession === true };
+  return { name, text, plugins, readyText, session, persistSession: "persistSession" in config && config.persistSession === true };
 }
 
 async function makeScratch(plugin: string, keep: boolean): Promise<string> {
@@ -203,6 +202,7 @@ async function main(): Promise<void> {
     for (const scenario of scenarios) {
       for (const device of devices) {
         const viewport = DEVICES[device];
+        const deviceSteps = await optionalText(join(directory, `${scenario.name}.${device}.scenario`));
         const output = join(REPO_ROOT, ".tern-shots", plugin, scenario.name, device);
         await mkdir(output, { recursive: true });
         for (const theme of ["light", "dark"]) {
@@ -215,7 +215,7 @@ async function main(): Promise<void> {
           const seed = join(context.cwd, ".tern-shot-seed");
           if (await Bun.file(seed).exists()) await run(["/bin/bash", seed], context, join(output, `seed-${theme}.log`));
           await writeLauncher(omp, context, scenario.persistSession, scenario.session);
-          const script = `reduce-motion on\nready\nrun "./.tern-shot-omp"\nplugins expect ${JSON.stringify(scenario.readyText)}\n${viewport.setup}${scenario.text}\n${device === "phone" ? scenario.phone : ""}`;
+          const script = `reduce-motion on\nready\nrun "./.tern-shot-omp"\nplugins expect ${JSON.stringify(scenario.readyText)}\n${viewport.setup}${scenario.text}\n${deviceSteps}`;
           const scriptFile = join(root, `${scenario.name}.txt`);
           const staging = join(root, "shots");
           await mkdir(staging);
