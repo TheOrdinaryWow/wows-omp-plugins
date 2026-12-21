@@ -1,1 +1,4 @@
-wait 150
+submit "/snippets"
+settle .pk-row[data-v='global:review']
+shot picker
+# expect-layout div#pk-global:review.pk-row

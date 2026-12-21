@@ -1,18 +1,18 @@
-touch tap 1 79 290
-wait 1500
+click ".sf-card-body button.sf-button"
+settle .adr-console-layout-back button
 shot linked-detail
 # expect-layout adr-console-layout-back
-touch tap 1 364 99
-wait 750
-run "/adr"
-wait 1000
+click ".sf-ov-end button"
+settle-gone .adr-console-layout
+submit "/adr"
+settle .adr-console-layout-list .sf-item
 shot list-page
 # expect-layout adr-console-layout-list
-touch tap 1 180 250
-wait 1500
+click ".adr-console-layout-list .sf-item"
+settle .adr-console-layout-back button
 shot detail-page
 # expect-layout adr-console-layout-back
-touch tap 1 45 156
-wait 1500
+click ".adr-console-layout-back button"
+settle .adr-console-layout-list .sf-item
 shot back-to-list
 # expect-layout adr-console-layout-list

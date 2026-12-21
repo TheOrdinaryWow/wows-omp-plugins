@@ -1,8 +1,4 @@
-click .sf-editor
-type "/roadmap retarget S01 2030-06-15"
-settle .sf-editor:not(.empty)
-key Escape
-key Enter
+submit "/roadmap retarget S01 2030-06-15"
 settle .roadmap-console-layout
 shot preview
 # expect-layout roadmap-console-layout

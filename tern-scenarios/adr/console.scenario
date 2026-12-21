@@ -1,10 +1,10 @@
-run "/adr"
-wait 500
+submit "/adr"
+settle .adr-console-layout
 shot console
 # expect-layout adr-console-layout
 click ".sf-ov-end button"
-wait 350
-run "/adr show ADR-0001"
-wait 500
+settle-gone .adr-console-layout
+submit "/adr show ADR-0001"
+settle .sf-card-body button.sf-button
 shot receipt
 # expect-layout sf-card-body>div.sf.sf-row

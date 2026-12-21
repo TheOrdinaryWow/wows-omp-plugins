@@ -1,9 +1,4 @@
-click .sf-editor
-type "/find"
-settle .sf-item.sel
-key Escape
-type " --no-translate --no-cache --path src implementation"
-key Enter
+submit "/find --no-translate --no-cache --path src implementation"
 settle .find-console-results
 shot results
 # expect-layout find-console-results

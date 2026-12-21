@@ -1,11 +1,10 @@
 run "/snippets list"
-wait 900
+settle button[aria-label^='Open standup']
 shot list
 # expect-layout button.sf.sf-button
 window-focus on
-wait 300
 click "button[aria-label^='Open standup']"
-shot open-transition
+settle .pk-pv-slot
 run ""
 settle .pk-row.sel[data-v='global:standup']
 shot preview

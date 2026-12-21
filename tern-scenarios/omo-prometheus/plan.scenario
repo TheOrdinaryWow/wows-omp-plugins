@@ -1,4 +1,4 @@
-run "/atlas show Checkout recovery"
-wait 1500
+submit "/atlas show Checkout recovery"
+settle .omo-prometheus-console-layout
 shot plan
 # expect-layout omo-prometheus-console-layout

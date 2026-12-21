@@ -54,7 +54,7 @@ export async function runSettledScenario(
   context: RunContext,
   log: string,
 ): Promise<void> {
-  const socket = join(context.env.TMPDIR ?? context.cwd, "tern.sock");
+  const socket = "../tmp/tern.sock";
   const child = Bun.spawn([tern, "serve", "--control", socket, "--out", staging], {
     cwd: context.cwd,
     env: context.env,
@@ -64,6 +64,9 @@ export async function runSettledScenario(
   });
   async function control(line: string): Promise<string> {
     return run([tern, "ctl", "--control", socket, line], context);
+  }
+  async function tree(selector: string): Promise<{ count?: number }> {
+    return JSON.parse(await control(`tree ${selector}`));
   }
   async function until(condition: () => Promise<boolean>, description: string): Promise<void> {
     const deadline = performance.now() + 20_000;
@@ -75,10 +78,11 @@ export async function runSettledScenario(
     } while (performance.now() < deadline);
     throw new Error(`Timed out waiting for ${description}`);
   }
+  let currentStep = "starting Tern";
   try {
     await until(
       () =>
-        access(socket).then(
+        access(join(context.cwd, socket)).then(
           () => true,
           () => false,
         ),
@@ -89,12 +93,18 @@ export async function runSettledScenario(
     for (const raw of script.split("\n")) {
       const line = raw.trim();
       if (!line || line.startsWith("#")) continue;
-      if (line.startsWith("settle ")) {
-        const selector = line.slice(7);
-        await until(async () => {
-          const reply = JSON.parse(await control(`tree ${selector}`)) as { count?: number };
-          return (reply.count ?? 0) > 0;
-        }, selector);
+      currentStep = line;
+      const waitFor = line.match(/^(settle|settle-gone) (.+)$/);
+      if (waitFor?.[2]) {
+        const selector = waitFor[2];
+        const expected = waitFor[1] === "settle";
+        await until(async () => ((await tree(selector)).count ?? 0) > 0 === expected, line);
+      } else if (line.startsWith("submit ")) {
+        const command = JSON.parse(line.slice(7)) as string;
+        const escaped = command.replaceAll("\\", "\\\\").replaceAll('"', '\\"');
+        await control(`run "${String.fromCharCode(27)}[200~${escaped}${String.fromCharCode(27)}[201~"`);
+        await until(async () => ((await tree(".sf-editor:not(.empty)")).count ?? 0) > 0, "text in the composer");
+        await control("click \"[data-role='omp.composer.send']\"");
       } else if (line === "settle") {
         await control("shot __tern-settle");
       } else {
@@ -106,6 +116,11 @@ export async function runSettledScenario(
       const name = theme === "dark" ? file.replace(/\.(png|layout\.json)$/, "-dark.$1") : file;
       await cp(join(staging, "serve", file), join(staging, name));
     }
+  } catch (error) {
+    if (child.exitCode === null && !context.signal.aborted) {
+      await control("shot __tern-failure").catch(() => {});
+    }
+    throw new Error(`${currentStep}: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
   } finally {
     child.kill();
     await child.exited;

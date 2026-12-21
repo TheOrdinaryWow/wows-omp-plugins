@@ -1,8 +1,4 @@
-click .sf-editor
-type "/roadmap"
-settle .sf-item.sel
-key Escape
-key Enter
+submit "/roadmap"
 settle .roadmap-console-layout
 shot console
 # expect-layout roadmap-console-layout

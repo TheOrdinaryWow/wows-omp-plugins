@@ -1,18 +1,10 @@
-type "/snippets"
-wait 300
-key Escape
-run ""
-wait 900
-shot picker
-# expect-layout div#pk-global:review.pk-row
-window-focus on
 click ".pk-row[data-v='global:standup']"
-wait 350
-click ".pk-row[data-v='global:standup']"
-wait 350
+settle .pk-row.sel[data-v='global:standup']
 shot row-selected
-# expect-layout div#pk-global:standup.pk-row.sel
-run ""
-wait 350
+# expect-layout div#pk-global:standup.pk-row
+# expect-layout div.pk-pv-slot
+key Enter
+settle-gone .pk-row
+settle .sf-editor:not(.empty)
 shot inserted
 # expect-layout div.sf.sf-editor

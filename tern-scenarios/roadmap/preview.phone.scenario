@@ -1,0 +1,12 @@
+key Enter
+settle .roadmap-console-layout-back button
+shot preview-detail
+# expect-layout roadmap-console-layout-back
+click ".roadmap-console-layout-back button"
+settle .roadmap-console-layout-list .sf-item
+shot preview-back
+# expect-layout roadmap-console-layout-list
+click ".roadmap-console-layout-actions button.accent"
+settle-gone .roadmap-console-layout
+shot written
+# expect-layout sf-card-body

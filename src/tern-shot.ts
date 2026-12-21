@@ -1,4 +1,4 @@
-import { cp, mkdir, mkdtemp, readdir, realpath, rm } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readdir, realpath, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { delimiter, join, relative, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
@@ -7,7 +7,7 @@ import { REPO_ROOT, readCatalog } from "@/catalog.ts";
 
 import { installPlugins, prepareRun, run, runSettledScenario, writeLauncher } from "./tern-shot-runtime.ts";
 
-const USAGE = `Usage: bun run tern:shot <plugin> [scenario...] [--device desktop|phone|both] [--keep] [--omp PATH]
+const USAGE = `Usage: bun run tern:shot <plugin> [scenario...] [--device desktop|phone|both] [--out DIR] [--keep] [--omp PATH]
 
 Requires Tern 1.0.1-compatible tooling and an installed omp. Without --omp it uses
 the first omp on PATH outside node_modules/.bin: the package-local npm build cannot
@@ -18,7 +18,8 @@ Use Tern commands such as run "/snippets", type "/roadmap", click
 "[data-role='omp.composer.send']", settle SELECTOR after a touch or click
 that mounts an asynchronous custom view, and shot NAME. Scenarios using settle
 run through Tern's live headless control server and wait for a visible selector.
-The selector must match the expected new state.
+Use settle-gone SELECTOR to wait until the selector has no visible matches.
+Use submit "/command args" to paste into the native composer and press its send control.
 A comment '# expect-layout PATH' after a shot requires a visible element
 whose layout path contains PATH.
 Optional <name>.fixtures/ overlays the scratch root (e.g. cwd/ or omp-agent/).
@@ -33,6 +34,7 @@ persistence). For sessions with a model, set startup.quiet to false and use
 readyText "omp" to wait for the welcome card.
 Scenarios that need model replies are out of scope. --keep uses a unique scratch
 path and retains those files for inspection after all processes have exited.
+--out selects a fresh capture root (default: .tern-shots).
 Ordinary runs give displayed paths a stable prefix per checkout and plugin.`;
 const SHOT_NAME = /^shot\s+(?:"([\w.-]+)"|([\w.-]+))(?:\s+#.*)?$/;
 const SCENARIO_NAME = /^[a-z0-9][a-z0-9_-]*$/;
@@ -174,6 +176,7 @@ async function main(): Promise<void> {
       device: { type: "string", default: "both" },
       keep: { type: "boolean" },
       omp: { type: "string" },
+      out: { type: "string" },
       help: { type: "boolean", short: "h" },
     },
   });
@@ -209,6 +212,8 @@ async function main(): Promise<void> {
   const omp = values.omp ? Bun.which(resolve(values.omp)) : installedOmp();
   if (!tern || !omp) throw new Error(`Executable not found: ${!tern ? "tern" : (values.omp ?? "omp")}`);
   const scratch = await makeScratch(plugin, values.keep ?? false);
+  const outputRoot = values.out ? resolve(values.out) : join(REPO_ROOT, ".tern-shots");
+  const failures: string[] = [];
   const abort = new AbortController();
   const stop = (signal: NodeJS.Signals) => abort.abort(new Error(`Interrupted (${signal})`));
   process.on("SIGINT", stop);
@@ -226,38 +231,53 @@ async function main(): Promise<void> {
       for (const device of devices) {
         const viewport = DEVICES[device];
         const deviceSteps = await optionalText(join(directory, `${scenario.name}.${device}.scenario`));
-        const output = join(REPO_ROOT, ".tern-shots", plugin, scenario.name, device);
+        const output = join(outputRoot, plugin, scenario.name, device);
         await mkdir(output, { recursive: true });
         for (const theme of ["light", "dark"]) {
           abort.signal.throwIfAborted();
           const started = performance.now();
           const root = join(scratch, scenario.name, device, theme);
-          const context = await prepareRun(root, tern, omp, abort.signal);
-          await seedFixtures(directory, scenario.fixtures, root);
-          const plugins = await installPlugins(omp, catalog, [...new Set([plugin, ...scenario.plugins])], context);
-          const seed = join(context.cwd, ".tern-shot-seed");
-          if (await Bun.file(seed).exists()) await run(["/bin/bash", seed], context, join(output, `seed-${theme}.log`));
-          await writeLauncher(omp, context, scenario.persistSession, scenario.session);
-          const script = `reduce-motion on\nready\nrun "./.tern-shot-omp"\nplugins expect ${JSON.stringify(scenario.readyText)}\n${viewport.setup}${scenario.text}\n${deviceSteps}`;
-          const scriptFile = join(root, `${scenario.name}.txt`);
-          const staging = join(root, "shots");
-          await mkdir(staging);
-          await Bun.write(scriptFile, script);
           const size = `${viewport.width}x${viewport.height}@${viewport.scale}`;
+          const script = `reduce-motion on\nready\nrun "./.tern-shot-omp"\nplugins expect ${JSON.stringify(scenario.readyText)}\n${viewport.setup}${scenario.text}\n${deviceSteps}`;
+          const staging = join(root, "shots");
           const log = join(output, `tern-${theme}.log`);
-          if (/^\s*settle(?:\s|$)/m.test(script)) {
-            await runSettledScenario(tern, script, staging, viewport, theme, context, log);
-          } else {
-            await run([tern, "shot", scriptFile, "--out", staging, "--flat", "--size", size, "--theme", theme], context, log);
+          const manifest = { ternVersion, ompVersion, revision, device, size, theme, script };
+          try {
+            const context = await prepareRun(root, tern, omp, abort.signal);
+            await seedFixtures(directory, scenario.fixtures, root);
+            const plugins = await installPlugins(omp, catalog, [...new Set([plugin, ...scenario.plugins])], context);
+            const seed = join(context.cwd, ".tern-shot-seed");
+            if (await Bun.file(seed).exists()) await run(["/bin/bash", seed], context, join(output, `seed-${theme}.log`));
+            await writeLauncher(omp, context, scenario.persistSession, scenario.session);
+            await mkdir(staging);
+            if (/^\s*(?:settle|settle-gone|submit)(?:\s|$)/m.test(script)) {
+              await runSettledScenario(tern, script, staging, viewport, theme, context, log);
+            } else {
+              const scriptFile = join(root, `${scenario.name}.txt`);
+              await Bun.write(scriptFile, script);
+              await run([tern, "shot", scriptFile, "--out", staging, "--flat", "--size", size, "--theme", theme], context, log);
+            }
+            const captures = await publishCaptures(staging, output, script, theme);
+            await Bun.write(
+              join(output, `manifest-${theme}.json`),
+              `${JSON.stringify({ ...manifest, plugins, elapsedMs: Math.round(performance.now() - started), captures }, null, 2)}\n`,
+            );
+          } catch (error) {
+            abort.signal.throwIfAborted();
+            const message = error instanceof Error ? error.message : String(error);
+            const label = `${scenario.name}/${device}/${theme}`;
+            console.error(`${label}: ${message}`);
+            failures.push(label);
+            const evidence = join(output, `failure-${theme}`);
+            if (await stat(staging).catch(() => undefined)) await cp(staging, evidence, { recursive: true });
+            await Bun.write(join(evidence, "failure.json"), `${JSON.stringify({ ...manifest, error: message }, null, 2)}\n`);
+          } finally {
+            if (!values.keep) await rm(root, { recursive: true, force: true });
           }
-          const captures = await publishCaptures(staging, output, script, theme);
-          await Bun.write(
-            join(output, `manifest-${theme}.json`),
-            `${JSON.stringify({ ternVersion, ompVersion, revision, plugins, device, size, theme, elapsedMs: Math.round(performance.now() - started), script, captures }, null, 2)}\n`,
-          );
         }
       }
     }
+    if (failures.length) throw new Error(`Failed captures: ${failures.join(", ")}`);
   } finally {
     process.off("SIGTERM", stop);
     process.off("SIGINT", stop);

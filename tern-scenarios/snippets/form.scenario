@@ -1,23 +1,26 @@
-run "/snippets"
-wait 500
+submit "/snippets"
+settle button.pk-btn.primary
 window-focus on
 shot picker
 # expect-layout button.pk-btn.primary
-run ""
-wait 600
+key Enter
+settle .sf-overlay .sf-editor
 shot form-open
 # expect-layout div.sf.sf-overlay
-run "captured-note"
+type "captured-note"
 click ".sf-overlay .sf-editor"
 shot body-focus
-run "The form saves this note."
-wait 350
+type "The form saves this note."
+settle .sf-overlay .sf-editor:not(.empty)
 shot edit
 # expect-layout div.sf-ov-end
 # expect-layout button.sf.sf-button
 click ".sf-ov-end button.accent"
-wait 400
-shot save-transition
+settle-gone .sf-ov-end button.accent
+settle .sf-editor
 shot saved
-# expect-layout div.sf.sf-editor.capped.focused
-key Escape
+# expect-layout div.sf.sf-editor
+submit "/snippets list"
+settle button[aria-label^='Open captured-note']
+shot saved-list
+# expect-layout button.sf.sf-button

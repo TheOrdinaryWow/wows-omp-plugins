@@ -1,8 +1,8 @@
-click .sf-editor
-type "/roadmap stage S01"
-settle .sf-editor:not(.empty)
-key Escape
-key Enter
+submit "/roadmap stage S01"
 settle .sf-card-body > button.sf-button
 shot receipt
 # expect-layout div.sf-card-body>button.sf.sf-button
+click ".sf-card-body > button.sf-button"
+settle .roadmap-console-layout
+shot opened-stage
+# expect-layout roadmap-console-layout

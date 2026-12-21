@@ -1,4 +1,4 @@
-run "/adr init"
-wait 350
+submit "/adr init"
+settle .adr-console-layout
 shot preview
 # expect-layout adr-console-layout

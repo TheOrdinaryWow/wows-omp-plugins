@@ -1,9 +1,4 @@
-click .sf-editor
-type "/find"
-settle .sf-item.sel
-key Escape
-type " --no-translate --no-cache --path src implementation progress"
-key Enter
+submit "/find --no-translate --no-cache --path src implementation progress"
 settle .sf-spinner
 shot progress
 # expect-layout sf-spinner

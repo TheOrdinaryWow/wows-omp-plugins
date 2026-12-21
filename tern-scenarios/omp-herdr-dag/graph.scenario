@@ -1,10 +1,9 @@
-run "/todo import TODO.md"
+submit "/todo import TODO.md"
 plugins expect "Imported 3 phase(s), 5 task(s)"
-run "/dag summary"
-wait 500
-run "/dag-fixture"
-wait 500
-run "/dag"
+submit "/dag summary"
+plugins expect "Parse inputs"
+submit "/dag-fixture"
+submit "/dag"
 plugins expect "demo/parser-model · 62%"
 shot graph
 # expect-layout omp-herdr-dag-board

@@ -1,6 +1,6 @@
 shot list-page
 # expect-layout roadmap-console-layout-list
-wait 1000
+settle .roadmap-console-layout-list .sf-item:nth-child(2)
 click ".roadmap-console-layout-list .sf-item:nth-child(2)"
 settle .roadmap-console-layout-panes.roadmap-console-layout-show-detail .roadmap-console-layout-back button
 shot detail-page

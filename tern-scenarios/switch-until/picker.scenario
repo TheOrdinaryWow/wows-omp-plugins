@@ -1,1 +1,4 @@
-wait 150
+submit "/switch-until"
+settle .pk-row[data-v='openai/fixture-review']
+shot picker
+# expect-layout div#pk-openai/fixture-review.pk-row
