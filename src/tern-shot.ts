@@ -20,7 +20,7 @@ that mounts an asynchronous custom view, and shot NAME. Scenarios using settle
 run through Tern's live headless control server and wait for a visible selector.
 Use settle-gone SELECTOR to wait until the selector has no visible matches.
 Use settle-file-line ["path", "line"] to wait for a line in a scratch workspace file.
-Use submit "/command args" to paste into the native composer and press its send control.
+Use submit "/command args" to type into the native composer and press its send control.
 A comment '# expect-layout PATH' after a shot requires a visible element
 whose layout path contains PATH.
 Optional <name>.fixtures/ overlays the scratch root (e.g. cwd/ or omp-agent/).

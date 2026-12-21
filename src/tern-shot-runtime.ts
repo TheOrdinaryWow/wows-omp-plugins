@@ -65,7 +65,7 @@ export async function runSettledScenario(
   async function control(line: string): Promise<string> {
     return run([tern, "ctl", "--control", socket, line], context);
   }
-  async function tree(selector: string): Promise<{ count?: number }> {
+  async function tree(selector: string): Promise<{ count?: number; nodes?: { text?: string }[] }> {
     return JSON.parse(await control(`tree ${selector}`));
   }
   async function until(condition: () => Promise<boolean>, description: string): Promise<void> {
@@ -105,11 +105,16 @@ export async function runSettledScenario(
         await until(async () => (await file.text()).split(/\r?\n/).includes(expected), line);
       } else if (line.startsWith("submit ")) {
         const command = JSON.parse(line.slice(7)) as string;
-        const escaped = command.replaceAll("\\", "\\\\").replaceAll('"', '\\"');
-        await control(`run "${String.fromCharCode(27)}[200~${escaped}${String.fromCharCode(27)}[201~"`);
-        if (((await tree(".sf-editor:not(.empty)")).count ?? 0) > 0) {
-          await control("click \"[data-role='omp.composer.send']\"");
+        const editor = "[data-role='omp.composer.line'] .sf-editor";
+        await until(async () => ((await tree(editor)).count ?? 0) > 0, "OMP composer");
+        if (((await tree(`.sf-dock.sf-folded ${editor}`)).count ?? 0) > 0) {
+          await control(`click "${editor}"`);
         }
+        const focused = `.sf-dock:not(.sf-folded) ${editor}.focused`;
+        await until(async () => ((await tree(focused)).count ?? 0) > 0, "focused OMP composer");
+        await control(`type ${JSON.stringify(command)}`);
+        await until(async () => (await tree(focused)).nodes?.[0]?.text === command, "OMP command draft");
+        await control("a11y click \"[data-role='omp.composer.send']\"");
       } else if (line === "settle") {
         await control("shot __tern-settle");
       } else {

@@ -1,4 +1,5 @@
-key Enter
+# An empty Tern run sends Return to OMP through the pane PTY.
+run ""
 settle .roadmap-console-layout-back button
 settle-file-line ["docs/roadmap/01-launch/stages/01-checkout.md", "target: null"]
 shot preview-detail
