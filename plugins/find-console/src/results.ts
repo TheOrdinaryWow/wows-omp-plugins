@@ -72,10 +72,10 @@ function deadlineReasons(report: FindToolDetails | ConsoleReport): string[] {
 }
 
 export function coverageWarning(report: FindToolDetails | ConsoleReport): string | undefined {
-  const { failed, requests } = report.stats;
+  const { failed, expired, requests } = report.stats;
   if (report.coverage === "unavailable")
     return [
-      `Find unavailable: nothing was judged (${failed} of ${countLabel(requests, "judge request")} failed).`,
+      `Find unavailable: nothing was judged (${failed} of ${countLabel(requests, "judge request")} failed${expired > 0 ? `, ${expired} ran out of time` : ""}).`,
       ...deadlineReasons(report),
       report.lexicalFallback?.length
         ? "The literal matches shown are unranked and are not ranked evidence; this is not evidence of absence."
@@ -85,6 +85,7 @@ export function coverageWarning(report: FindToolDetails | ConsoleReport): string
 
   const reasons = deadlineReasons(report);
   if (failed > 0) reasons.push(`${failed} of ${countLabel(requests, "judge request")} failed.`);
+  if (expired > 0) reasons.push(`${expired} of ${countLabel(requests, "judge request")} ran out of time.`);
   if (!reasons.length && "cache" in report && report.hits.some((hit) => hit.refineFailed))
     return "Partial refinement: some passages retain verified window ranges. See the reported refinement failures; this is not negative evidence.";
   return ["Partial coverage.", ...reasons, "Some unjudged files may still match."].join(" ");

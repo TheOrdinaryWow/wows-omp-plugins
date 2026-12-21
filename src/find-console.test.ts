@@ -687,6 +687,15 @@ describe("headless ranked digest", () => {
     expect(message).toContain("literal matches shown are unranked");
   });
 
+  test("expired judge requests are distinguished from failed requests", () => {
+    const unavailable = report({ coverage: "unavailable", hits: [] });
+    Object.assign(unavailable.stats, { requests: 2, failed: 1, expired: 1 });
+    expect(rankedDigest(unavailable)).toContain("1 of 2 judge requests failed, 1 ran out of time");
+    const partial = report({ coverage: "partial" });
+    Object.assign(partial.stats, { requests: 2, expired: 1 });
+    expect(hitMessage(partial, partial.hits)).toContain("1 of 2 judge requests ran out of time");
+  });
+
   test("numeric labels use singular nouns only for a single item", () => {
     const single = report({
       coverage: "partial",
