@@ -274,11 +274,11 @@ abstract class SplitPane {
   /** The close button. */
   protected abstract closeCommand(): Command;
   /** Keys besides the shared navigation; true when the key was used. */
-  protected abstract handleKey(key: KeyEvent): boolean;
+  protected abstract handleKey(key: KeyEvent, native?: boolean): boolean;
   /** `omp.overlay.roadmap.<view>`: the role Tern styles the sheet by. */
   protected abstract nativeRole(): string;
   /** What Enter does on the selected row; a double click on a row does the same. */
-  protected abstract activate(): void;
+  protected abstract activate(native?: boolean): void;
   /** A button's action, routed to the code path of the key it shows. */
   protected abstract handleAction(act: string): void;
   /** Selections on lists other than the sidebar (the section tabs). */
@@ -289,8 +289,9 @@ abstract class SplitPane {
     this.revision.update((value) => value + 1);
   }
 
-  protected select(index: number): void {
-    const next = Math.max(0, Math.min(this.count() - 1, index));
+  protected select(index: number, native = false): void {
+    const [from, to] = native ? this.nativeListRange() : [0, this.count()];
+    const next = to > from ? Math.max(from, Math.min(to - 1, index)) : 0;
     if (next === this.selected) return;
     this.selected = next;
     this.#offset = 0;
@@ -321,19 +322,19 @@ abstract class SplitPane {
   }
 
   /** A key on the screen; any used key clears the last message first. */
-  input(key: KeyEvent): boolean {
+  input(key: KeyEvent, native = false): boolean {
     if (key.kind === "release") return false;
     const previous = this.message;
     this.message = undefined;
     let used = true;
-    if (key.id === "up") this.select(this.selected - 1);
-    else if (key.id === "down") this.select(this.selected + 1);
-    else if (key.id === "home") this.select(0);
-    else if (key.id === "end") this.select(this.count() - 1);
+    if (key.id === "up") this.select(this.selected - 1, native);
+    else if (key.id === "down") this.select(this.selected + 1, native);
+    else if (key.id === "home") this.select(0, native);
+    else if (key.id === "end") this.select(this.count() - 1, native);
     else if (key.id === "pageDown" || key.id === "pageUp") {
       this.#page(key.id === "pageDown" ? "page-down" : "page-up");
       return true;
-    } else used = this.handleKey(key);
+    } else used = this.handleKey(key, native);
     if (!used) {
       this.message = previous;
       return false;
@@ -348,10 +349,11 @@ abstract class SplitPane {
     const list = keypath.slice(keypath.lastIndexOf("/") + 1);
     if (list === "items") {
       const index = /^i\d+$/.test(item) ? Number(item.slice(1)) : -1;
-      if (index >= 0 && index < this.count()) {
-        this.select(index);
+      const [from, to] = native ? this.nativeListRange() : [0, this.count()];
+      if (index >= from && index < to) {
+        this.select(index, native);
         if (native) this.showDetail = true;
-        if (activate) this.activate();
+        if (activate) this.activate(native);
       }
     } else this.handleSelect(list, item);
     this.changed();
@@ -368,11 +370,12 @@ abstract class SplitPane {
 
   /** The screen: a terminal view filling `host.size()`, or with `native` the Tern sheet around the same panes. */
   view(host: ConsoleHost, native = nativeRendering()): UiNode {
+    if (native) this.select(this.selected, true);
     const close = this.closeCommand();
     const screen = h(
       "col",
       {
-        onKey: (key) => this.input(key),
+        onKey: (key) => this.input(key, native),
         onSelect: (item, event) => this.pick(event.key, item, false, native),
         onActivate: (item, event) => this.pick(event.key, item, true, native),
         onAction: (act, event) => this.act(act, native ? event.key : undefined),
@@ -423,7 +426,7 @@ abstract class SplitPane {
       "list",
       {
         key: "items",
-        selected: this.count() ? `i${this.selected}` : null,
+        selected: native ? (to > from ? `i${this.selected}` : null) : this.count() ? `i${this.selected}` : null,
         empty: [span(this.emptySidebar(), "dim")],
         ...(native ? SCROLLER : {}),
       },
@@ -1389,16 +1392,20 @@ export class PreviewView extends SplitPane {
   }
 
   /** Enter: the Write row writes, the Cancel row cancels, a file row explains. */
-  #enter(): void {
+  #enter(native = false): void {
+    if (native) {
+      if (this.#file() !== undefined) this.showDetail = true;
+      return;
+    }
     if (this.selected === 0) this.#answer(true);
     else if (this.selected === this.count() - 1) this.#answer(false);
     else this.message = { text: "Shift+W or the Write row writes every file; Esc cancels", level: "info" };
   }
 
-  protected handleKey(key: KeyEvent): boolean {
+  protected handleKey(key: KeyEvent, native = false): boolean {
     if (key.id === "escape") this.#answer(false);
     else if (key.id === "shift+w") this.#answer(true);
-    else if (key.id === "enter") this.#enter();
+    else if (key.id === "enter") this.#enter(native);
     else if (key.id === "space") {
       if (this.#onMarkdown()) this.#raw = !this.#raw;
     } else return false;
@@ -1411,8 +1418,8 @@ export class PreviewView extends SplitPane {
     else if (act === "raw" && this.#onMarkdown()) this.#raw = !this.#raw;
   }
 
-  protected activate(): void {
-    this.#enter();
+  protected activate(native = false): void {
+    this.#enter(native);
   }
 
   protected count(): number {

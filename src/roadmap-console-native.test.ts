@@ -401,3 +401,29 @@ test("inspecting a preview file never writes it, and Write and Cancel settle onc
   cancel.press("end");
   expect(cancel.answers).toEqual([false]);
 });
+
+test("native preview keyboard navigation stays on file rows and Enter never approves", () => {
+  const view = preview();
+  expect(selectedLabel(view.describe())).toBe("README.md");
+  view.key("enter");
+  expect(view.answers).toEqual([]);
+  expect(plain(byKey(view.describe(), "body"))).toMatch(/docs\/roadmap\/R3\/README\.md/);
+
+  for (const key of ["home", "up", "up"]) view.key(key);
+  expect(selectedLabel(view.describe())).toBe("README.md");
+  view.key("enter");
+  expect(view.answers).toEqual([]);
+
+  for (const key of ["end", "down", "down"]) view.key(key);
+  expect(selectedLabel(view.describe())).toBe("notes.txt");
+  view.key("enter");
+  expect(view.answers).toEqual([]);
+  expect(plain(byKey(view.describe(), "body"))).toContain("indented line");
+
+  view.row(0, "activate");
+  view.row(3, "activate");
+  expect(view.answers).toEqual([]);
+  expect(selectedLabel(view.describe())).toBe("notes.txt");
+  view.key("shift+w", "W");
+  expect(view.answers).toEqual([true]);
+});
