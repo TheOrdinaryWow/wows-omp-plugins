@@ -35,6 +35,7 @@ import {
 import { registerMessageTitle } from "#src/message-title.ts";
 import { PluginStatePublisher, pluginStatePath } from "#src/plugin-state.ts";
 import { roundCard, roundCardDetails } from "#src/round-card.ts";
+import { parseAuditLink, type RoundTarget, roundText, showAuditRound } from "#src/round-view.ts";
 
 const PLUGIN_NAME = "audit-goal";
 const PACKAGE_NAME = "wows-omp-plugin-audit-goal";
@@ -138,6 +139,7 @@ export default function auditGoal(pi: ExtensionAPI): void {
   const invalidStates = new Set<string>();
   /** In-flight audit subagents per session, keyed by the dispatching task tool call. */
   const inflight = new Map<string, Map<string, LaneReservation>>();
+  let viewContext: ExtensionContext | undefined;
   /** Sidecar files written by this process; a later null must replace them even before the first write lands. */
   const publishedFiles = new Set<string>();
   let publishWarned = false;
@@ -169,9 +171,41 @@ export default function auditGoal(pi: ExtensionAPI): void {
       ctx.ui.notify(message, type);
       return;
     }
-    pi.sendMessage({ customType: COMMAND_NOTICE, content: message, display: true, attribution: "agent" });
+    pi.sendMessage({ customType: COMMAND_NOTICE, content: message, display: true, attribution: "agent", details: { type } });
   };
   registerMessageTitle(pi, COMMAND_NOTICE, "Audit goal");
+
+  const inspectRound = async (ctx: ExtensionContext, target: RoundTarget): Promise<void> => {
+    if (invalidStates.has(ctx.sessionManager.getSessionId())) {
+      commandNotice(ctx, "The audit ledger is unreadable.", "error");
+      return;
+    }
+    const entry = ctx.sessionManager
+      .getBranch()
+      .findLast(
+        (entry) =>
+          entry.type === "custom" &&
+          entry.customType === STATE_ENTRY &&
+          (!target.goalId ||
+            (entry.data && typeof entry.data === "object" && "goalId" in entry.data && entry.data.goalId === target.goalId)),
+      );
+    const state = entry?.type === "custom" ? restoreAuditState(entry.data) : undefined;
+    const round = target.round === undefined ? state?.rounds.at(-1) : state?.rounds.find((record) => record.round === target.round);
+    const finding = target.finding === undefined ? undefined : round?.findings[target.finding - 1];
+    if (!state || !round || (target.finding !== undefined && !finding)) {
+      commandNotice(ctx, "No matching audit round or finding exists in this session branch.", "warning");
+      return;
+    }
+    if (ctx.hasUI) await showAuditRound(ctx, state, round, finding);
+    else commandNotice(ctx, roundText(state, round, finding));
+  };
+
+  pi.registerLinkScheme("audit");
+  pi.on("link_activate", async (event, ctx) => {
+    if (event.scheme !== "audit") return;
+    const target = parseAuditLink(event.url);
+    if (target) await inspectRound(ctx, target);
+  });
 
   const mainSession = (ctx: ExtensionContext): AgentSession | undefined => {
     try {
@@ -302,6 +336,7 @@ export default function auditGoal(pi: ExtensionAPI): void {
   };
 
   const rehydrate = async (ctx: ExtensionContext): Promise<void> => {
+    viewContext = ctx;
     const sessionId = ctx.sessionManager.getSessionId();
     states.delete(sessionId);
     invalidStates.delete(sessionId);
@@ -481,6 +516,17 @@ export default function auditGoal(pi: ExtensionAPI): void {
   pi.registerCommand("audit", {
     description: "<target>: start a goal that audits and repairs the target until an explicit process conclusion or stop",
     handler: startAudit,
+  });
+  pi.registerCommand("audit-findings", {
+    description: "[round] [finding number]: inspect recorded audit findings",
+    handler: async (args, ctx) => {
+      const match = /^(?:([1-9][0-9]{0,14})(?:\s+([1-9][0-9]{0,14}))?)?$/.exec(args.trim());
+      if (!match) {
+        commandNotice(ctx, "Usage: /audit-findings [round] [finding number]", "warning");
+        return;
+      }
+      await inspectRound(ctx, { round: match[1] ? Number(match[1]) : undefined, finding: match[2] ? Number(match[2]) : undefined });
+    },
   });
 
   const z = pi.zod;
@@ -681,7 +727,12 @@ export default function auditGoal(pi: ExtensionAPI): void {
     loadMode: "essential",
     approval: "read",
     ...roundCard,
+    renderResult: (result, options, theme, args) =>
+      roundCard.renderResult(result, options, theme, args, (target) => {
+        if (viewContext) void inspectRound(viewContext, target).catch((error: unknown) => pi.logger.warn(errorMessage(error)));
+      }),
     execute: async (_toolCallId, params: RoundParams, _signal, _onUpdate, ctx) => {
+      viewContext = ctx;
       if (invalidStates.has(ctx.sessionManager.getSessionId()))
         return textResult("Audit ledger is invalid or could not be saved. Do not complete or dispatch; use /goal drop explicitly.", true);
       const live = liveAudit(ctx);

@@ -16,6 +16,8 @@ English | [简体中文](REFERENCE.zh.md)
 - While the goal is paused, the audit keeps its ledger but counts as not running: the plugin removes the loop tools it added, and refuses `audit_round` and the reserved agents with a "goal is paused" reason until the goal resumes.
 - Settings are read when `/audit` starts and stored with the audit, so a running audit keeps its intensity and limits.
 
+Round cards summarize the verdict and severity counts. In Tern, findings and their evidence unfold within the card. The read-only round view reads the session branch’s persisted ledger and shows the recorded findings, later resolutions, and foldable round JSON. In the terminal, `audit:round/<goal-id>/<round>` and `audit:round/<goal-id>/<round>/finding/<number>` open the same records when extension links are enabled. Round and finding numbers start at 1.
+
 ## Without the terminal UI
 
 `/audit <target>` starts the same audit in RPC, ACP editors, the SDK and headless runs. What differs is who starts each next turn:
@@ -28,6 +30,7 @@ Other differences:
 
 - RPC shows the round status line; ACP ignores it.
 - At a round limit, RPC and ACP clients get the add/remove/stop choice as a select dialog. Without a UI, the audit records a noninteractive stop.
+- `/audit-findings [round] [finding number]` shows a text report in clients with an editor dialog and sends it as a displayed session message without a UI.
 - Without a UI, usage errors and refusals appear as visible session messages.
 
 ## State snapshot

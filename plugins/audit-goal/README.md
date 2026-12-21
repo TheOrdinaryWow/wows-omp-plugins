@@ -38,6 +38,8 @@ An audit runs as an OMP goal, so the usual goal commands control it:
 - `/goal pause` pauses it. The agent cannot run audit rounds until you resume with `/goal resume`.
 - `/goal drop` stops it for good.
 
+In Tern, choose **Open round / Findings** on a round card to read the recorded evidence. `/audit-findings` opens the latest round. Use `/audit-findings 2` to open round 2 or `/audit-findings 2 1` to read its first finding.
+
 `/goal budget` limits tokens, not rounds. To cap the number of rounds, use the `maxRounds` setting.
 
 `/clear` clears the conversation without stopping a running audit or losing its recorded progress.

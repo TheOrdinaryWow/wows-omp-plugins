@@ -1,0 +1,5 @@
+# The fixture writes a session JSONL with one durable audit ledger entry in the isolated cwd.
+run "/audit-findings"
+wait 700
+shot findings
+# expect-layout div.sf-ov-card

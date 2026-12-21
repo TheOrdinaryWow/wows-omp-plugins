@@ -86,6 +86,7 @@ async function harness(state: AuditState | undefined) {
       tool = registration;
     },
     registerCommand: () => {},
+    registerLinkScheme: () => {},
     registerMessageRenderer: (customType: string, renderer: Renderer) => renderers.set(customType, renderer),
     sendMessage: () => {},
     appendEntry: (customType: string, data: unknown) => branch.push({ type: "custom", customType, data: structuredClone(data) }),
@@ -192,6 +193,7 @@ describe("audit_round card", () => {
     expect(paint(view.node)).toContain("1 of 3");
     expect(paint(view.node)).not.toContain("Round 1 recorded.");
     const expanded = card(tool, result, true, round1);
+    expect(nodes(expanded.tree).find((node) => node.key === "findings")?.p).toMatchObject({ collapsible: true, collapsed: true });
     expect(visible(expanded.tree)).toContain("Order lost after restart");
     expect(visible(expanded.tree)).toContain("checkout chain");
     expect(visible(expanded.tree)).toContain("CI passed");
@@ -365,13 +367,14 @@ describe("audit_round card", () => {
         expect(inside.find((node) => node.k === "table")?.p).toMatchObject({
           cols: [
             { head: "ID", priority: 2 },
-            { head: "Status", priority: 1 },
+            { head: "Status", priority: 3 },
           ],
           rows: [{ cells: { 0: "historic-1", 1: "open" } }],
         });
+        expect(inside.find((node) => node.k === "json")?.p?.value).toEqual({ op: "complete" });
         expect(inside.find((node) => node.k === "code")?.p).toMatchObject({
           lang: "json",
-          text: JSON.stringify({ op: "complete" }, null, 2),
+          text: JSON.stringify({ op: "complete" }),
         });
         expect(inside.some((node) => node.k === "kv")).toBe(true);
         expect(flat(inside)).toContain("Line one\\\\\\nLine two");

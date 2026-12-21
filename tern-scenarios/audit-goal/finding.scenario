@@ -1,0 +1,5 @@
+# Uses the same isolated ledger fixture as findings. Opens evidence directly.
+run "/audit-findings 1 1"
+wait 700
+shot finding-detail
+# expect-layout div.sf-kv

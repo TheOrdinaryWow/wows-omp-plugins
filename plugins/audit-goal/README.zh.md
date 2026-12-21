@@ -38,6 +38,8 @@ omp plugin install audit-goal@wows-omp-plugins
 - `/goal pause` 暂停审计。在你用 `/goal resume` 恢复之前，代理不能继续跑审计轮次。
 - `/goal drop` 彻底停止审计。
 
+在 Tern 中，点击轮次卡片上的 **Open round / Findings** 可查看已记录的证据。`/audit-findings` 打开最近一轮，`/audit-findings 2` 打开第 2 轮，`/audit-findings 2 1` 打开第 2 轮的第 1 条发现。
+
 `/goal budget` 限制的是 token，不是轮数。要限制轮数，请用 `maxRounds` 设置。
 
 `/clear` 会清空对话，但正在运行的审计会继续，已记录的进度也会保留。

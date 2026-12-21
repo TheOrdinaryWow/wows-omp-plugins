@@ -4,11 +4,13 @@ import type { TspCardStatus, TspText, TspTone } from "@oh-my-pi/pi-wire";
 
 import { type AuditState, type ConclusionEvidence, limitLabel, type RoundRecord, remainingFindings } from "#src/ledger.ts";
 import { modelTextNodes } from "#src/model-text.ts";
+import { type RoundTarget, roundJson } from "#src/round-view.ts";
 import { h, kv, span } from "#src/tsp.ts";
 
 /** Structured `audit_round` result details; the text content stays the model-facing receipt. */
 export interface RoundCardDetails {
   op: string;
+  goalId?: string;
   intensity: string;
   rounds: number;
   roundLimit: string;
@@ -25,6 +27,7 @@ export interface RoundCardDetails {
 export function roundCardDetails(op: string, state: AuditState, verdict?: string): RoundCardDetails {
   const last = state.rounds.at(-1);
   return {
+    goalId: state.goalId,
     op,
     intensity: state.intensity,
     rounds: state.rounds.length,
@@ -147,22 +150,32 @@ function factSection(label: string, source: string, key: string): UiNode {
 }
 
 /** Only facts belonging to this change; the full ledger stays in the folded receipt. */
-function operationFacts(details: RoundCardDetails): JSXNode[] {
+function operationFacts(details: RoundCardDetails, findingLink: (index: number) => UiNode | undefined): JSXNode[] {
   const round = details.op === "record" ? details.round : undefined;
   const conclusion = details.op === "conclude" || details.op === "extend" ? details.conclusion : undefined;
+  const native = nativeRendering();
+  const findings = round?.findings?.map((finding, index) =>
+    h(
+      "section",
+      {
+        key: `finding-${finding.id}`,
+        head: `${finding.id} · ${finding.severity} · ${finding.status}`,
+        collapsible: native,
+        collapsed: native,
+      },
+      h("md", { text: finding.summary }),
+      kv([["Origin", finding.origin]]),
+      findingLink(index),
+      factSection("Evidence", finding.evidence, "evidence"),
+      finding.resolution ? factSection("Resolution", finding.resolution, "resolution") : undefined,
+    ),
+  );
   return [
     round?.coverage ? factSection("Coverage", round.coverage, "coverage") : undefined,
     round?.checks ? factSection("Checks", round.checks, "checks") : undefined,
-    ...(round?.findings ?? []).map((finding) =>
-      h(
-        "section",
-        { key: `finding-${finding.id}`, head: [span(finding.id, "strong"), span(` · ${finding.severity} · ${finding.status}`, "muted")] },
-        h("md", { text: finding.summary }),
-        kv([["Origin", finding.origin]]),
-        factSection("Evidence", finding.evidence, "evidence"),
-        finding.resolution ? factSection("Resolution", finding.resolution, "resolution") : undefined,
-      ),
-    ),
+    native && findings?.length
+      ? h("section", { key: "findings", head: `Findings (${findings.length})`, collapsible: true, collapsed: true }, findings)
+      : findings,
     ...(round?.resolutions ?? []).map((resolution, index) =>
       factSection(`Resolved ${resolution.findingId}`, resolution.evidence, `resolution-${index}`),
     ),
@@ -193,7 +206,12 @@ function receipt(body: string): UiNode {
   );
 }
 
-function renderResult(result: ResultLike, args: RoundArgs | undefined, expanded: boolean): UiNode | undefined {
+function renderResult(
+  result: ResultLike,
+  args: RoundArgs | undefined,
+  expanded: boolean,
+  openRound?: (target: RoundTarget) => void,
+): UiNode | undefined {
   const body = resultText(result);
   const folded = expanded && body ? receipt(body) : undefined;
   if (result.isError || !isCardDetails(result.details)) {
@@ -213,8 +231,19 @@ function renderResult(result: ResultLike, args: RoundArgs | undefined, expanded:
   const open = d.open.critical + d.open.major + d.open.minor + d.open.picky;
   const round = d.op === "record" ? d.round : undefined;
   const tone: TspTone | undefined = d.capPending ? "warning" : d.conclusion?.kind === "threshold-convergence" ? "success" : undefined;
-  const note = d.verdict ?? (d.capPending ? "round limit reached" : d.conclusion?.kind);
+  const note = d.capPending ? "round limit reached" : (d.verdict ?? d.conclusion?.kind);
+  const native = nativeRendering();
+  const target = d.round && d.goalId ? { round: d.round.round, goalId: d.goalId } : undefined;
+  const url = target && `audit:round/${target.goalId}/${target.round}`;
+  const openAction = (finding?: number): UiNode | undefined => {
+    if (!target || !url) return undefined;
+    const label = finding === undefined ? "Open round / Findings" : "Open finding";
+    return native
+      ? h("button", { text: label, actions: { click: "open" }, onAction: () => openRound?.({ ...target, finding }) })
+      : h("md", { text: `[${label}](${finding === undefined ? url : `${url}/finding/${finding}`})` });
+  };
   return card({ target: callTarget(args ?? { op: d.op }), status: "done", ...(note ? { note } : {}), ...(tone ? { tone } : {}) }, [
+    openAction(),
     kv([
       ["Round", `${d.round?.round ?? d.rounds} of ${d.roundLimit}`],
       ["Auditors", round?.auditorModels.join(", ")],
@@ -223,10 +252,11 @@ function renderResult(result: ResultLike, args: RoundArgs | undefined, expanded:
       ["Loop-induced", round?.loopInduced !== undefined ? String(round.loopInduced) : undefined],
       ["Resolved earlier findings", round?.resolutions ? String(round.resolutions.length) : undefined],
       ["Open", open > 0 ? [span(counts(d.open), "warning")] : [span("none", "success")]],
-      ["State", stateValue(d)],
+      ["State", !native || !note ? stateValue(d) : undefined],
       ["Intensity", d.intensity],
     ]),
-    ...(expanded ? operationFacts(d) : []),
+    ...(expanded ? operationFacts(d, (index) => openAction(index + 1)) : []),
+    native && expanded && round ? roundJson(round) : undefined,
     folded,
   ]);
 }
@@ -234,7 +264,12 @@ function renderResult(result: ResultLike, args: RoundArgs | undefined, expanded:
 /** `audit_round` render hooks: once a result exists only the result draws. */
 export const roundCard = {
   renderCall: (args: RoundArgs | undefined) => card({ target: callTarget(args), status: "running" }, []),
-  renderResult: (result: ResultLike, options: ToolRenderResultOptions, _theme: unknown, args?: RoundArgs) =>
-    renderResult(result, args, options.expanded),
+  renderResult: (
+    result: ResultLike,
+    options: ToolRenderResultOptions,
+    _theme: unknown,
+    args?: RoundArgs,
+    openRound?: (target: RoundTarget) => void,
+  ) => renderResult(result, args, options.expanded, openRound),
   mergeCallAndResult: true,
 };

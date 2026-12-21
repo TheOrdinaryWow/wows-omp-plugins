@@ -14,7 +14,17 @@ function messageText(content: Content): string {
  * persisted customType: the host's default card always heads itself with the customType.
  */
 export function registerMessageTitle(pi: ExtensionAPI, customType: string, title: string): void {
-  pi.registerMessageRenderer(customType, (message) =>
-    h("card", { head: [span(title, "customMessageLabel strong")] }, h("md", { text: messageText(message.content) })),
-  );
+  pi.registerMessageRenderer<{ type?: string }>(customType, (message) => {
+    const type = message.details?.type;
+    const tone = type === "warning" || type === "error" ? type : "accent";
+    return h(
+      "card",
+      {
+        head: [span(title, "customMessageLabel strong")],
+        icon: type === "error" ? "status.error" : type === "warning" ? "status.warn" : "info",
+        tone,
+      },
+      h("md", { text: messageText(message.content) }),
+    );
+  });
 }

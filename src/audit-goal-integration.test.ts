@@ -139,13 +139,14 @@ function harness(seed: unknown, uiChoice?: string | null, select?: () => Promise
     registerTool: (registration: Tool) => {
       tool = registration;
     },
-    registerCommand: (_name: string, options: { handler: typeof command }) => {
-      command = options.handler;
+    registerCommand: (name: string, options: { handler: typeof command }) => {
+      if (name === "audit") command = options.handler;
     },
     sendMessage: (message: { customType: string; content: string; display: boolean }) => {
       messages.push(message);
     },
     registerMessageRenderer: () => {},
+    registerLinkScheme: () => {},
     appendEntry: (customType: string, data: unknown) => {
       if (failNextPersist) {
         failNextPersist = false;
@@ -499,6 +500,26 @@ describe("registered audit_round and goal hooks", () => {
       stopReason: "Noninteractive finite round limit reached; the audit stopped without convergence.",
       openFindings: { counts: { major: 1 } },
     });
+  });
+
+  test("finding links read later resolution evidence from the ledger and refuse unknown URL shapes", async () => {
+    const runtime = harness(initial(), null);
+    await runtime.hook("session_start", {});
+    await runtime.call({ op: "record", ...round(1, 1) });
+    await runtime.call({
+      op: "record",
+      ...round(2),
+      resolutions: [{ findingId: "r1-major", evidence: "The checkout survived a second restart." }],
+    });
+    const before = structuredClone(runtime.branch);
+    const link = "audit:round/g1/1/finding/1";
+    const previous = runtime.messages.length;
+    await runtime.hook("link_activate", { scheme: "audit", url: `${link}?resume=true` });
+    expect(runtime.messages).toHaveLength(previous);
+    await runtime.hook("link_activate", { scheme: "audit", url: link });
+    expect(runtime.messages).toHaveLength(previous + 1);
+    expect(runtime.messages.at(-1)?.content).toContain("The checkout survived a second restart.");
+    expect(runtime.branch).toEqual(before);
   });
 
   test("headless /audit usage errors are sent as visible messages", async () => {
