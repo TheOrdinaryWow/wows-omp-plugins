@@ -24,6 +24,7 @@ Use submit "/command args" to type into the native composer and press its send c
 Use tap SELECTOR to send a touch at the center of a visible element.
 A comment '# expect-layout PATH' after a shot requires a visible element
 whose layout path contains PATH.
+Use '# expect-layout 44x44 PATH' to also check a minimum visible size in CSS pixels.
 Optional <name>.fixtures/ overlays the scratch root (e.g. cwd/ or omp-agent/).
 Set fixtures in <name>.json to reuse another fixture stem in the same directory.
 If cwd/.tern-shot-seed exists in that overlay, it runs with bash and the
@@ -143,21 +144,19 @@ async function publishCaptures(staging: string, output: string, script: string, 
         viewport: { width: number; height: number };
         elements: { path: string; visible: boolean; rect: [number, number, number, number] }[];
       };
-      for (const fragment of checks) {
+      for (const check of checks) {
+        const size = /^(\d+)x(\d+) (.+)$/.exec(check);
+        const fragment = size?.[3] ?? check;
+        const minWidth = size ? Number(size[1]) : 0;
+        const minHeight = size ? Number(size[2]) : 0;
         const visible = data.elements.some(({ path, visible, rect: [x, y, width, height] }) => {
-          return (
-            visible &&
-            path.includes(fragment) &&
-            width > 0 &&
-            height > 0 &&
-            x < data.viewport.width &&
-            y < data.viewport.height &&
-            x + width > 0 &&
-            y + height > 0
-          );
+          if (!visible || !path.includes(fragment)) return false;
+          const visibleWidth = Math.min(x + width, data.viewport.width) - Math.max(x, 0);
+          const visibleHeight = Math.min(y + height, data.viewport.height) - Math.max(y, 0);
+          return visibleWidth > 0 && visibleHeight > 0 && visibleWidth >= minWidth && visibleHeight >= minHeight;
         });
         if (!visible) {
-          throw new Error(`${layout} is missing a visible element matching ${fragment}`);
+          throw new Error(`${layout} is missing a visible element matching ${check}`);
         }
       }
     }
