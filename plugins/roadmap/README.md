@@ -136,7 +136,7 @@ All commands run in the main session and complete subcommands, stage IDs and rou
 
 Checks, round closes, drops, target dates and upgrades happen right in the console, which comes back on the same item with a one-line result. Closing a stage and opening or planning a round need the agent, so the console closes and you continue in the chat.
 
-The write preview shows each file before you approve the change. In the terminal, press Space for raw text, Shift+W to write every file, or Esc to cancel. On a narrow Tern screen, tap a stage, round, TODO or file to see its details and tap Back to return to the list. Use **Write N files** to approve a preview.
+The write preview lists each file before you approve the change, and **Write N files** approves it. In the terminal, press Space for raw text, Shift+W to write every file, or Esc to cancel. On a narrow Tern screen, tap a stage, round, TODO or file to see its details, then tap Back to return to the list.
 
 Use **Open stage**, **Open round** or **Open TODO** on a Roadmap receipt to inspect the item directly.
 
