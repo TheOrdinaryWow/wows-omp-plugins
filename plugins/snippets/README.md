@@ -67,6 +67,8 @@ To send a trigger word literally, put a backslash in front of it: `\.review.` se
 
 `/snippets` opens a console in place of the editor: your snippets in a list, with the selected one's preview below it. Pinned snippets come first, then the ones you use most. The preview shows the text, the trigger word (or "menu only" when there is none), where the file lives, and whether the snippet is shadowed or disabled. In Tern, the console opens as a native sheet with the same actions in an action bar.
 
+In Tern, click or tap a row to preview it. Choose **Insert** or press Enter to put the snippet in the composer.
+
 | Key | Action |
 |---|---|
 | Up / Down, Home / End, mouse wheel | Select a snippet |

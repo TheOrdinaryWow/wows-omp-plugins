@@ -347,13 +347,12 @@ export class SnippetConsole {
     return true;
   }
 
-  /** A row click selects like the arrows; a second click (activate) then inserts like Enter. */
   pick(id: string, activate: boolean): void {
     const index = this.#visible().findIndex((candidate) => candidate.snippet.id === id);
     if (index < 0) return;
     this.#message.set(undefined);
     this.#select(index);
-    if (activate) this.#enter();
+    if (activate && !this.env.native) this.#enter();
   }
 
   /**

@@ -1,0 +1,11 @@
+window-focus on
+click ".pk-row[data-v='global:standup']"
+wait 350
+click ".pk-row[data-v='global:standup']"
+wait 350
+shot row-selected
+# expect-layout div#pk-global:standup.pk-row.sel
+run ""
+wait 350
+shot inserted
+# expect-layout div.sf.sf-editor

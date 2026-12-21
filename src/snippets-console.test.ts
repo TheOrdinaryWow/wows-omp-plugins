@@ -285,6 +285,17 @@ test("Tern sees a picker sheet: tabs, rows with state, the search field and its 
   expect((empty.actions as TspPickerAction[])[0]?.primary).toBe(true);
 });
 
+test.each(["button", "enter"])("native row activation previews the selection before committing via %s", (commit) => {
+  const picker = mount({ native: true });
+  picker.select(ids[2]);
+  picker.activate(ids[2]);
+  expect(picker.props().selected).toBe(ids[2]);
+  expect(picker.results).toEqual([]);
+  if (commit === "button") picker.act("insert");
+  else picker.term.press("enter");
+  expect(picker.results.map(({ result }) => result)).toEqual([{ kind: "action", action: "insert", id: ids[2] }]);
+});
+
 test("picker events run the key paths: rows select and activate, tabs filter, buttons act, Close clears then closes", () => {
   const keyed = mount();
   keyed.term.press("down");

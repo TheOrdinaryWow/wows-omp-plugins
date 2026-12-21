@@ -1,7 +1,10 @@
 window-focus on
-touch down 1 96 202
-wait 700
-touch up 1 96 202
-wait 500
-shot row-hold
-# expect-layout div.pk-peek
+touch tap 1 96 264
+wait 350
+shot row-selected
+# expect-layout div#pk-global:standup.pk-row.tp-press.sel
+# expect-layout div.pk-pv-slot
+touch tap 1 340 778
+wait 350
+shot inserted
+# expect-layout div.sf.sf-editor

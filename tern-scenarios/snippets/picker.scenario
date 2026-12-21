@@ -1,4 +1,7 @@
-run "/snippets"
+type "/snippets"
+wait 300
+key Escape
+run ""
 wait 900
 window-focus off
 wait 750
