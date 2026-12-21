@@ -102,6 +102,8 @@ omp plugin install omo-toolkit@wows-omp-plugins
 
 打开 `commentChecker` 后，代理每改一个文件，插件都会用 [comment-checker](https://github.com/code-yeongyu/go-claude-code-comment-checker) 检查这个文件，并把发现显示在工具输出里。这些发现只是给代理的建议，不会阻止修改，也不会删掉注释。只检查会话目录内的文本文件，通过 shell 命令或语言服务器做的修改不检查。
 
+后台作业结束后迟到的检查结果会显示在卡片里，可直接打开仍然存在的文件。
+
 你只需要 Bun：插件用 `bun x` 运行 `@code-yeongyu/comment-checker@0.8.2`，第一次会下载约 52 MB。想用自己构建的版本，就设置 `commentCheckerPath`。
 
 打开它之后，在这个会话剩下的时间里，OMP 不再提前启动子代理，但任务仍会并行运行。再关掉它，要重新加载后才生效。
@@ -121,6 +123,8 @@ omp plugin install omo-toolkit@wows-omp-plugins
 /init-deep-advisor reset-project
 /init-deep-advisor reset-global
 ```
+
+`status` 打开状态视图，显示当前暂停或禁用状态、记录的基线、建议和状态文件位置。
 
 即使提示处于暂停状态，`run` 也会启动技能。这些建议需要仓库至少有一次提交；在其他地方，你仍然可以手动运行 `init-deep`。用 `initDeepAdvisor: false` 可以关掉提示。
 

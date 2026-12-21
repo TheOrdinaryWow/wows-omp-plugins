@@ -58,7 +58,7 @@ An invalid boolean disables only that feature. An invalid `commentCheckerPath` v
 The comment-checker `tool_result` handler is registered at session start or switch only when enabled. The host has no unregister API, so turning the setting off needs a reload or restart to restore streamed task launch. `turn_start` clears the reported-file set. That set deduplicates feedback; it does not deduplicate analyzer runs, so a clean file can be checked again later in the same turn. State is keyed by the real session id, and mutations are analyzed in result order within that session. Only `content` and the fixed `additionalContext` are patched. Original details and error status stay unchanged.
 
 `edit` consumes `details.path` or `move`, `op`, `oldText`, `newText`, `snapshotsPruned`, and `perFileResults`. Failed per-file entries are skipped. Successful entries without snapshots use the file-wide check. A real `write` requires `details.resolvedPath` and reads the final on-disk text. Mounted mutation tools are checked on their own `tool_result` events. Applied proposals use `resolve`'s `sourceToolName` and `sourceResultDetails` from a direct result or each successful `resolve` dispatch in `bash`'s `details.toolCommands`. Previews, discarded proposals, and ordinary protocol writes are skipped. Changed files are identified from structured tool results only.
-When `bash` moves to a background job, the checker reads newly completed `resolve` dispatches when the job settles and sends any findings to the originating session as an aside.
+When `bash` moves to a background job, the checker reads newly completed `resolve` dispatches when the job settles and sends any findings to the originating session as an aside. Its renderer uses the resolved target metadata to provide file links for paths that still resolve to regular files. Historical messages without that metadata use their original text.
 
 ## External analyzer protocol
 
@@ -149,14 +149,14 @@ These are the first shipped durable formats, so there is no older format to upgr
 
 The tool requires write approval because `record` changes repository metadata.
 
-- Parameters: `action` is `"status"` or `"record"`. `mode` is `"local"` or `"committed"` and is required for `record`.
+- Parameters: `action` is `"status"` or `"record"`. `mode` is `"local"` or `"committed"` and is required for `record`. Optional `guidance` contains the created and updated repository-relative `AGENTS.md` paths reported by the skill. It is presentation metadata, separate from the durable baseline.
 - Neither action accepts a caller-provided repository, destination, SHA, count, or timestamp.
 - `status` returns the current repository's project, global, and snapshot state.
 - `record` runs only after `init-deep` has an independent verification PASS and settled delivery, either a settled guidance commit or a reviewed-PR handoff. It captures the current HEAD, tracked inventory, source LOC, and time, then writes the version-1 worktree snapshot.
-- On success it returns `{commitSha, fileCount, loc, timestamp, mode}` in both JSON content and `details`. The skill copies those five fields into `local://init-deep/snapshot.json`.
+- On success it returns `{commitSha, fileCount, loc, timestamp, mode}` in JSON content and `details`. The skill copies those five fields into `local://init-deep/snapshot.json`. When supplied, `details.guidance` records the deduplicated authored paths.
 - On failure it returns `isError: true` with an explanation and keeps the prior snapshot.
 - Recording is not verification evidence. The skill owns that requirement. Reports and digests stay session-local under `local://init-deep/`.
-- Cards in the terminal and in Tern show the action and delivery mode, a short HEAD, file and line counts, and the recorded ISO timestamp. Status also shows advisor suppression, cooldown, and snapshot guidance. Errors show their reason. Expanded cards add the formatted JSON or model text under `Model text`, folded in Tern and open in the terminal; model-facing results are unchanged.
+- Record cards show authored-guide count (when reported) and delivery mode first, followed by baseline facts and the grouped created and updated paths. Status cards show advisor suppression, cooldown and snapshot guidance. Errors preserve the full reason. Expanded successful cards add the formatted JSON or model text under `Model text`, folded in Tern and open in the terminal. The status command uses a structured interactive view and labeled text on RPC/ACP and no-UI hosts.
 
 ## Fallback continuity
 

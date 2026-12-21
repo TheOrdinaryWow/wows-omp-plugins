@@ -190,6 +190,7 @@ async function scenario(name: string, root: string): Promise<void> {
     const hooks = new Map<string, Hook[]>();
     const warnings: string[] = [];
     const api = {
+      registerMessageRenderer() {},
       on: (event: string, handler: Hook) => hooks.set(event, [...(hooks.get(event) ?? []), handler]),
       logger: { warn: (text: string) => warnings.push(text) },
     } as unknown as ExtensionAPI;
@@ -265,6 +266,7 @@ async function scenario(name: string, root: string): Promise<void> {
     const sent = Promise.withResolvers<void>();
     const warnings: string[] = [];
     const api = {
+      registerMessageRenderer() {},
       on: (event: string, hook: Hook) => hooks.set(event, hook),
       logger: { warn: (text: string) => warnings.push(text) },
       sendMessage: (message: Message, options: Parameters<ExtensionAPI["sendMessage"]>[1]) => {
@@ -354,6 +356,7 @@ async function scenario(name: string, root: string): Promise<void> {
     const hooks = new Map<string, Hook[]>();
     const warnings: string[] = [];
     const api = {
+      registerMessageRenderer() {},
       on: (event: string, hook: Hook) => hooks.set(event, [...(hooks.get(event) ?? []), hook]),
       logger: { warn: (text: string) => warnings.push(text) },
     } as unknown as ExtensionAPI;
@@ -439,6 +442,7 @@ async function scenario(name: string, root: string): Promise<void> {
       const warnings: string[] = [];
       const notices: string[] = [];
       const api = {
+        registerMessageRenderer() {},
         on: (event: string, hook: Hook) => hooks.set(event, [...(hooks.get(event) ?? []), hook]),
         logger: { warn: (text: string) => warnings.push(text), info: (text: string) => notices.push(text) },
       } as unknown as ExtensionAPI;

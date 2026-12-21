@@ -1,0 +1,4 @@
+run "/late-findings-fixture"
+wait 1200
+shot late-findings
+# expect-layout button.sf.sf-button

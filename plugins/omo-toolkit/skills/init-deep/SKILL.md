@@ -141,10 +141,10 @@ Read `skill://git-master` before Git mutations. If a project-provided PR skill i
 After independent PASS and the local/committed handoff is settled, call the toolkit runtime tool when exposed:
 
 ```json
-{"action":"record","mode":"local"}
+{"action":"record","mode":"local","guidance":{"created":["AGENTS.md"],"updated":["src/AGENTS.md"]}}
 ```
 
-Use tool `toolkit_init_deep` and the actual selected mode (`local` or `committed`). It derives repository/HEAD and counts, and owns the durable Git-common-dir, per-worktree advisor snapshot. Do not write those runtime paths directly. Copy its returned `{commitSha,fileCount,loc,timestamp,mode}` to `local://init-deep/snapshot.json`. A failed record (`isError`) leaves the previous baseline intact: report that failure, never claim a durable baseline was updated. Do not record a fresh baseline when verification or guidance delivery remains unfinished.
+Use tool `toolkit_init_deep` and the actual selected mode (`local` or `committed`). Pass the actual repository-relative `AGENTS.md` paths created and updated during this run, using empty arrays for groups with no changes. The tool derives repository/HEAD and baseline counts, and owns the durable Git-common-dir, per-worktree advisor snapshot. Do not write those runtime paths directly. Copy its returned `{commitSha,fileCount,loc,timestamp,mode}` to `local://init-deep/snapshot.json`. A failed record (`isError`) leaves the previous baseline intact: report that failure, never claim a durable baseline was updated. Do not record a fresh baseline when verification or guidance delivery remains unfinished.
 
 If the runtime tool is not exposed (content-only skill use), capture those same five fields with native eval/Git reads after delivery into the session-only `local://init-deep/snapshot.json`: full HEAD SHA, tracked-file count, source LOC, milliseconds timestamp, selected mode. State explicitly that no durable advisor baseline was recorded. In a non-Git project, guidance can still be generated locally; report Git snapshot/committed mode as unavailable rather than fabricating a commit SHA.
 

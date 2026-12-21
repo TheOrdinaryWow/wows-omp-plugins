@@ -70,23 +70,33 @@ test("status shows snapshot and advisor facts without raw model JSON", () => {
   const expanded = view(result, { ...options, expanded: true }, { action: "status" });
   expect(expanded.tern).toContain("Model text");
   expect(expanded.tern).toContain('"collapsed":true');
-  expect(expanded.tern).toContain('\\n  \\"root');
+  expect(expanded.tern).toContain('"k":"json"');
+  expect(expanded.tern).toContain("Raw source");
   // The terminal cannot unfold a section, so the expanded card shows the receipt open there.
   expect(expanded.term).toContain('"root"');
 });
 
 test("record shows bounded counts, short HEAD, and delivery mode", () => {
-  const result = { content: [{ type: "text", text: JSON.stringify(snapshot) }], details: snapshot };
+  const result = {
+    content: [{ type: "text", text: JSON.stringify(snapshot) }],
+    details: { ...snapshot, guidance: { created: ["AGENTS.md"], updated: ["src/AGENTS.md", "lib/AGENTS.md"] } },
+  };
   const shown = view(result, options, { action: "record", mode: "committed" });
   expect(shown.head.target).toBe("record committed");
   expect(shown.tern).toContain("987654");
+  expect(shown.tern).toContain("Guides authored");
+  expect(shown.tern).toContain("Changed paths");
+  expect(shown.tern).toContain("src/AGENTS.md");
+  expect(view(result, { ...options, expanded: true }).term).toContain("lib/AGENTS.md");
   expect(shown.tern).not.toContain(snapshot.commitSha);
   expect(shown.tern.length).toBeLessThan(2500);
 });
 
-test("errors show a reason with raw text folded only when expanded", () => {
+test("errors display a multiline reason even beyond the old truncation limit", () => {
   const result = {
-    content: [{ type: "text", text: "Init-deep snapshot not recorded: mode is required for record (local or committed)" }],
+    content: [
+      { type: "text", text: `Init-deep snapshot not recorded: ${"context ".repeat(90)}\nmode is required for record (local or committed)` },
+    ],
     isError: true,
   };
   const shown = view(result, options, { action: "record" });
@@ -94,7 +104,7 @@ test("errors show a reason with raw text folded only when expanded", () => {
   expect(shown.tern).toContain("mode is required");
   expect(shown.term).toContain("mode is required");
   expect(shown.tern).not.toContain("Model text");
-  expect(view(result, { ...options, expanded: true }).tern).toContain('"collapsed":true');
+  expect(view(result, { ...options, expanded: true }).tern).toContain("mode is required");
 });
 
 test("legacy and missing details stay readable, including partial call args", () => {

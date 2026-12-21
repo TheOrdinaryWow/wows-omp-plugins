@@ -1,0 +1,3 @@
+wait 1200
+shot snapshot
+# expect-layout div.sf-kv-item

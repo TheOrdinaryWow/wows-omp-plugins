@@ -183,6 +183,7 @@ async function scenario(name: string, root: string): Promise<void> {
       registerCommand: (command: string, spec: { handler: (args: string, ctx: ExtensionCommandContext) => Promise<void> }) =>
         commands.set(command, spec.handler),
       registerTool: () => {},
+      registerMessageRenderer() {},
       appendEntry: () => {},
       sendMessage: (message: { content: string; display: boolean }) => messages.push(message),
       logger: { warn: (text: string) => warnings.push(text) },

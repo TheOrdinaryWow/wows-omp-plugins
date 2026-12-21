@@ -102,6 +102,8 @@ To turn one off, disable it in OMP's MCP settings.
 
 Turn on `commentChecker` and, after every file edit the agent makes, the plugin runs [comment-checker](https://github.com/code-yeongyu/go-claude-code-comment-checker) on the changed file and shows its findings in the tool output. The findings are advice for the agent: they never block an edit or delete a comment. Only text files inside the session's folder are checked, and changes made through shell commands or the language server are not.
 
+If findings arrive after a background job settles, the findings card links to each available file.
+
 You only need Bun: the plugin runs `@code-yeongyu/comment-checker@0.8.2` with `bun x`, which downloads about 52 MB the first time. To use your own build, set `commentCheckerPath`.
 
 Turning it on makes OMP stop starting subagents early for the rest of the session. Tasks still run in parallel. Turning it off again only takes effect after you reload.
@@ -121,6 +123,8 @@ You can also control it by command:
 /init-deep-advisor reset-project
 /init-deep-advisor reset-global
 ```
+
+`status` opens a view with the advisor's suppression state, recorded baseline, recommendation and state-file locations.
 
 `run` starts the skill even when offers are paused. The advice needs a repository with at least one commit; elsewhere you can still run `init-deep` by hand. Turn the offers off with `initDeepAdvisor: false`.
 

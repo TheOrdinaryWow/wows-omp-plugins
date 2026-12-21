@@ -58,7 +58,7 @@
 注释检查器的 `tool_result` 处理器只有在启用后，才于会话启动或切换时注册。宿主没有取消注册接口，因此关闭该设置后需要重新加载或重启，才能恢复流式子任务提前启动。`turn_start` 会清空已报告文件集合。该集合用于反馈去重，不是分析器调用去重：无问题的文件仍可能在同一轮后续编辑后再次检查。状态以真实会话 ID 为键，同一会话内的修改按结果顺序分析。只修改 `content` 和固定的 `additionalContext`，原有 details 与错误状态保持不变。
 
 `edit` 使用 `details.path` 或 `move`、`op`、`oldText`、`newText`、`snapshotsPruned` 和 `perFileResults`。检查器跳过失败的文件条目，并对缺少快照的成功条目检查整个文件。实际文件 `write` 必须有 `details.resolvedPath`，检查器会读取磁盘上的最终内容。挂载工具的修改通过该工具自己的 `tool_result` 事件检查。对于已应用的提案，检查器从 `resolve` 的直接结果，或 `bash` 的 `details.toolCommands` 中每个成功执行的 `resolve` 结果读取 `sourceToolName` 和 `sourceResultDetails`。检查器会跳过预览、已丢弃的提案和普通协议写入，仅通过结构化工具结果识别改动文件。
-当 `bash` 转入后台时，检查器会在作业结束后检查新完成的 `resolve` 调用，并通过旁路消息将发现的问题发回原会话。
+当 `bash` 转入后台时，检查器会在作业结束后检查新完成的 `resolve` 调用，并通过旁路消息将发现的问题发回原会话。卡片根据已解析的文件元数据，为仍能解析到普通文件的路径提供链接。没有该元数据的旧消息继续显示原文。
 
 ## 外部分析器协议
 
@@ -149,14 +149,14 @@ worktree 快照（`snapshot.json`）：
 
 该工具采用写入审批，因为 `record` 会修改仓库元数据。
 
-- 参数：`action` 为 `"status"` 或 `"record"`。`mode` 为 `"local"` 或 `"committed"`，`record` 必须提供。
+- 参数：`action` 为 `"status"` 或 `"record"`，`mode` 为 `"local"` 或 `"committed"`，且 `record` 必须提供。可选的 `guidance` 记录技能报告的新建和更新 `AGENTS.md` 相对仓库路径，仅供展示，不写入持久基线。
 - 两种操作都不接受调用者指定的仓库、目标路径、SHA、计数或时间。
 - `status` 返回当前仓库的项目、全局和快照状态。
 - `record` 只在 `init-deep` 的独立验证 PASS，且指引已交付或提交（或已完成待评审 PR 交接）之后运行。它捕获当前 HEAD、受跟踪清单、源代码行数和时间，然后写入 version-1 的 worktree 快照。
-- 成功时，JSON content 和 `details` 中返回 `{commitSha, fileCount, loc, timestamp, mode}`。技能将这五个字段复制到 `local://init-deep/snapshot.json`。
+- 成功时，JSON content 和 `details` 中返回 `{commitSha, fileCount, loc, timestamp, mode}`。技能将这五个字段复制到 `local://init-deep/snapshot.json`。如果提供了指引路径，`details.guidance` 还包含去重后的路径。
 - 失败时返回 `isError: true` 和说明，并保留原有快照。
 - 记录操作不是独立验证证据，验证要求仍由技能负责。报告和摘要保留在会话本地的 `local://init-deep/` 下。
-- 终端和 Tern 中的卡片显示操作、交付模式、HEAD 短哈希、文件数、代码行数和 ISO 格式的记录时间。状态卡片还显示建议器的禁用状态、冷却截止时间和快照建议。错误卡片显示失败原因。展开卡片后会多出 `Model text`，里面是格式化的 JSON 或模型文本，在 Tern 中折叠，在终端中直接展开；提供给模型的结果不变。
+- 记录卡片优先显示新建和更新的指引总数（如果已报告）及交付模式，随后显示基线和分组的指引路径。状态卡片显示建议器的禁用状态、冷却截止时间和快照建议。错误卡片保留完整失败原因。展开成功卡片后，`Model text` 会显示格式化的 JSON 或模型文本，在 Tern 中折叠，在终端中直接展开。状态命令在交互界面中打开结构化视图，在 RPC、ACP 及无界面模式中显示带标签的文本。
 
 ## 回退连续性
 

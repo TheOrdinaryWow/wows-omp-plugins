@@ -43,66 +43,134 @@ function card(args: Args | undefined, status: TspCardStatus, body: readonly JSXN
   );
 }
 
-function view(result: Result, expanded: boolean, args?: Args): UiNode | undefined {
-  const source = result.content.flatMap((part) => (part.type === "text" && part.text ? [part.text] : [])).join("\n\n");
-  let details = object(result.details);
-  // Older saved calls may have only the same JSON in their text content.
-  if (!details) {
-    try {
-      details = object(JSON.parse(source));
-    } catch {}
-  }
-  const fields: [string, string][] = [];
-  const status = details && "snapshot" in details;
-  const snapshot = status ? object(details?.snapshot) : details;
-  if (word(details?.root)) fields.push(["Repository", word(details?.root) ?? ""]);
-  if (snapshot) {
-    const sha = word(snapshot.commitSha);
-    if (sha) fields.push(["HEAD", sha.slice(0, 12)]);
-    if (typeof snapshot.fileCount === "number") fields.push(["Files", String(snapshot.fileCount)]);
-    if (typeof snapshot.loc === "number") fields.push(["Lines", String(snapshot.loc)]);
-    if (word(snapshot.mode)) fields.push(["Delivery", word(snapshot.mode) ?? ""]);
-    if (snapshot.timestamp !== undefined) fields.push(["Recorded", date(snapshot.timestamp)]);
-  }
-  if (status) {
-    const project = object(details?.project);
-    const global = object(details?.global);
-    const suppressed = global?.declined === true || project?.declined === true;
-    const cooldown = typeof project?.cooldownUntil === "number" && project.cooldownUntil > 0;
-    fields.push([
-      "Snapshot",
-      details?.snapshot === null ? "Not recorded" : details?.snapshot === "invalid" ? "Invalid" : snapshot ? "Recorded" : "Unknown",
-    ]);
-    fields.push([
+type Fact = [string, string];
+
+function snapshotFacts(snapshot: Record<string, unknown> | undefined): Fact[] {
+  if (!snapshot) return [];
+  const fields: Fact[] = [];
+  const mode = word(snapshot.mode);
+  const sha = word(snapshot.commitSha);
+  if (mode) fields.push(["Delivery", mode]);
+  if (sha) fields.push(["HEAD", sha.slice(0, 12)]);
+  if (typeof snapshot.fileCount === "number") fields.push(["Tracked files", String(snapshot.fileCount)]);
+  if (typeof snapshot.loc === "number") fields.push(["Source lines", String(snapshot.loc)]);
+  if (snapshot.timestamp !== undefined) fields.push(["Recorded", date(snapshot.timestamp)]);
+  return fields;
+}
+
+function advisorFacts(details: Record<string, unknown>): Fact[] {
+  const project = object(details.project);
+  const global = object(details.global);
+  const snapshot = object(details.snapshot);
+  const suppressed = global?.declined === true || project?.declined === true || details.enabled === false;
+  const fields: Fact[] = [
+    [
       "Advisor",
       global?.declined === true
         ? "Disabled everywhere"
         : project?.declined === true
           ? "Disabled in this project"
-          : project
-            ? "Not suppressed"
-            : "Unknown",
-    ]);
-    if (cooldown) fields.push(["Cooldown until", date(project?.cooldownUntil)]);
-    if (word(project?.lastProposedHead)) fields.push(["Last proposed HEAD", (word(project?.lastProposedHead) ?? "").slice(0, 12)]);
-    if (typeof project?.lastProposedAt === "number" && project.lastProposedAt > 0)
-      fields.push(["Last proposed", date(project.lastProposedAt)]);
-    fields.push([
+          : details.enabled === false
+            ? "Disabled in settings"
+            : project
+              ? "Not suppressed"
+              : "Unknown",
+    ],
+    [
+      "Snapshot",
+      details.snapshot === null ? "Not recorded" : details.snapshot === "invalid" ? "Invalid" : snapshot ? "Recorded" : "Unknown",
+    ],
+    ...snapshotFacts(snapshot),
+  ];
+  if (typeof project?.cooldownUntil === "number" && project.cooldownUntil > 0) fields.push(["Cooldown until", date(project.cooldownUntil)]);
+  const lastHead = word(project?.lastProposedHead);
+  if (lastHead) fields.push(["Last proposed HEAD", lastHead.slice(0, 12)]);
+  if (typeof project?.lastProposedAt === "number" && project.lastProposedAt > 0)
+    fields.push(["Last proposed", date(project.lastProposedAt)]);
+  return [
+    ...fields,
+    [
       "Recommendation",
       suppressed
         ? "Automatic advice disabled; manual init-deep remains available"
-        : details?.snapshot === null || details?.snapshot === "invalid"
+        : details.snapshot === null || details.snapshot === "invalid"
           ? "Run init-deep to establish a verified snapshot"
           : "Snapshot available; drift is evaluated by the advisor",
-    ]);
+    ],
+  ];
+}
+
+function statePaths(details: Record<string, unknown>): Fact[] {
+  const paths = object(details.paths);
+  return [
+    ["Project", word(paths?.project)],
+    ["Snapshot", word(paths?.snapshot)],
+    ["Global", word(paths?.global)],
+  ].flatMap(([label, value]) => (label && value ? [[label, value] satisfies Fact] : []));
+}
+
+export function advisorStatusText(details: Record<string, unknown>): string {
+  return [
+    "Init-deep advisor",
+    ...advisorFacts(details).map(([label, value]) => `${label}: ${value}`),
+    `Repository: ${word(details.root) ?? "Unknown"}`,
+    ...statePaths(details).map(([label, value]) => `${label} state: ${value}`),
+  ].join("\n");
+}
+
+export function advisorStatusView(details: Record<string, unknown>, expanded: boolean): UiNode {
+  const native = nativeRendering();
+  return h(
+    "card",
+    { head: [span("Init-deep advisor", "strong")], role: "omo-toolkit.advisor" },
+    kv(advisorFacts(details)),
+    h("section", { head: "Repository" }, h("text", { text: word(details.root), wrap: "char" })),
+    h(
+      "section",
+      { head: "State files", collapsible: native, collapsed: native && !expanded },
+      ...statePaths(details).map(([label, text]) =>
+        h("col", {}, h("text", { spans: [span(label, "muted")] }), h("text", { text, wrap: "char" })),
+      ),
+    ),
+  );
+}
+
+function pathList(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((path): path is string => typeof path === "string") : [];
+}
+
+function view(result: Result, expanded: boolean, args?: Args): UiNode | undefined {
+  const source = result.content.flatMap((part) => (part.type === "text" && part.text ? [part.text] : [])).join("\n\n");
+  const native = nativeRendering();
+  if (result.isError) {
+    const message = h("text", { text: source || "Init-deep failed", wrap: "word" });
+    return card(args, "error", [message]);
   }
-  return card(args, result.isError ? "error" : "done", [
-    result.isError
-      ? h("text", { text: source.split("\n")[0]?.slice(0, 500) || "Init-deep failed", wrap: "word" })
-      : fields.length
-        ? kv(fields)
-        : h("text", { text: "Snapshot details unavailable" }),
-    // Tern folds the receipt; the terminal cannot unfold a section, so it shows it open once the card is expanded.
+  let details = object(result.details);
+  if (!details) {
+    try {
+      details = object(JSON.parse(source));
+    } catch {}
+  }
+  const status = details && "snapshot" in details ? details : undefined;
+  const guidance = object(details?.guidance);
+  const created = pathList(guidance?.created);
+  const updated = pathList(guidance?.updated);
+  const fields: Fact[] = status
+    ? advisorFacts(status)
+    : [...(guidance ? [["Guides authored", String(created.length + updated.length)] satisfies Fact] : []), ...snapshotFacts(details)];
+  const groups = (
+    [
+      ["Created", created],
+      ["Updated", updated],
+    ] as const
+  ).flatMap(([label, paths]) => (paths.length ? [h("section", { head: label }, h("text", { text: paths.join("\n"), wrap: "char" }))] : []));
+  return card(args, "done", [
+    fields.length ? kv(fields) : h("text", { text: "Snapshot details unavailable" }),
+    status && word(status.root) ? h("section", { head: "Repository" }, h("text", { text: word(status.root), wrap: "char" })) : undefined,
+    groups.length && (native || expanded)
+      ? h("section", { head: "Changed paths", collapsible: native, collapsed: native }, ...groups)
+      : undefined,
     expanded && source
       ? h(
           "section",

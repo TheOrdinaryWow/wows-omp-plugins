@@ -1,0 +1,4 @@
+run "/init-deep-advisor status"
+wait 1200
+shot advisor-status
+# expect-layout div.sf-kv-item

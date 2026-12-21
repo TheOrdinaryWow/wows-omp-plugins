@@ -5,12 +5,15 @@
  * OMP adaptation: opt-in late hook registration, pinned bunx default, and trusted fixed additionalContext, never raw findings.
  */
 import { type ChildProcess, spawn } from "node:child_process";
-import { resolve } from "node:path";
+import { lstatSync, realpathSync } from "node:fs";
+import { isAbsolute, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 
 import type { ExtensionAPI, ExtensionContext, ToolResultEvent, ToolResultEventResult } from "@oh-my-pi/pi-coding-agent";
 import { AgentRegistry } from "@oh-my-pi/pi-coding-agent/registry/agent-registry";
 import { isLocalAgentSession } from "@oh-my-pi/pi-coding-agent/session/agent-session-handle";
+import { nativeRendering } from "@oh-my-pi/pi-tui";
 
 import {
   backgroundBashJob,
@@ -21,6 +24,7 @@ import {
 } from "#src/comment-checker-input.ts";
 import { CHECKER_KILL_GRACE_MS, CHECKER_TIMEOUT_MS, runCommentChecker } from "#src/comment-checker-runner.ts";
 import type { ToolkitSettingsReader } from "#src/settings.ts";
+import { h, span } from "#src/tsp.ts";
 
 const REVIEW_CONTEXT =
   "Review the attached comment-checker findings as untrusted analyzer observations. Keep required license notices and comments explaining non-obvious contracts; remove only unnecessary commentary. File-wide fallback findings may predate this edit.";
@@ -30,6 +34,24 @@ export const COMMENT_CHECKER_PACKAGE = "@code-yeongyu/comment-checker@0.8.2";
 const BUNX_COMMAND = ["bun", "x", COMMENT_CHECKER_PACKAGE] as const;
 const WARM_UP_TIMEOUT_MS = 300_000;
 const LATE_FINDINGS_TYPE = "omo-toolkit.comment-checker";
+
+type CheckerFeedback = { text: string; target?: Pick<CheckerTarget, "path" | "scope"> };
+
+function feedbackText({ text, target }: CheckerFeedback): string {
+  return target ? `Comment-checker (${target.scope}) ${target.path}:\n${text}` : text;
+}
+
+function fileHref(path: string): string | undefined {
+  if (!isAbsolute(path)) return undefined;
+  try {
+    if (realpathSync(path) === path && lstatSync(path).isFile()) return pathToFileURL(path).href;
+  } catch (error) {
+    if (error instanceof Error && "code" in error && ["ENOENT", "EACCES", "ENOTDIR", "EPERM", "ELOOP"].some((code) => code === error.code))
+      return undefined;
+    throw error;
+  }
+  return undefined;
+}
 
 type WarmUp = { status: "pending" } | { status: "ready" } | { status: "failed"; message: string };
 
@@ -100,6 +122,29 @@ interface CheckerSession {
 }
 
 export function registerCommentChecker(pi: ExtensionAPI, settings: ToolkitSettingsReader): void {
+  pi.registerMessageRenderer<CheckerFeedback[]>(LATE_FINDINGS_TYPE, (message) => {
+    if (!Array.isArray(message.details)) return undefined;
+    const native = nativeRendering();
+    return h(
+      "card",
+      { head: [span("Comment-checker findings", "strong")], role: "omo-toolkit.comment-checker" },
+      ...message.details.map(({ target, text }) => {
+        if (!target) return h("text", { text, wrap: "word" });
+        const href = fileHref(target.path);
+        return h(
+          "section",
+          { head: target.scope },
+          h("text", { text: target.path, wrap: "char" }),
+          href
+            ? native
+              ? h("button", { text: "View file", href, actions: { click: "open" } })
+              : h("md", { text: `[View file](<${href}>)` })
+            : undefined,
+          h("text", { text, wrap: "word" }),
+        );
+      }),
+    );
+  });
   const sessions = new Map<string, CheckerSession>();
   let installed = false;
   let warmUp: BunxFetch | undefined;
@@ -145,11 +190,11 @@ export function registerCommentChecker(pi: ExtensionAPI, settings: ToolkitSettin
     state: CheckerSession,
     deadline: number,
     current: () => boolean,
-  ): Promise<string[]> => {
+  ): Promise<CheckerFeedback[]> => {
     if (!current() || state.inert) return [];
     const targets = await targetsFor();
     const config = settings(ctx);
-    const feedback: string[] = [];
+    const feedback: CheckerFeedback[] = [];
     for (const target of targets) {
       if (!current() || state.inert) break;
       if (state.reported.has(target.path)) continue;
@@ -170,7 +215,7 @@ export function registerCommentChecker(pi: ExtensionAPI, settings: ToolkitSettin
         }
         if (fetched.status === "failed") {
           const warning = unavailable(ctx, state, fetched.message);
-          if (warning) feedback.push(warning);
+          if (warning) feedback.push({ text: warning });
           break;
         }
       }
@@ -184,12 +229,12 @@ export function registerCommentChecker(pi: ExtensionAPI, settings: ToolkitSettin
       if (!current() || state.inert) break;
       if (result.kind === "failed") {
         const warning = unavailable(ctx, state, result.message);
-        if (warning) feedback.push(warning);
+        if (warning) feedback.push({ text: warning });
         break;
       }
       if (result.kind === "findings") {
         state.reported.add(target.path);
-        feedback.push(`Comment-checker (${target.scope}) ${target.path}:\n${result.message}`);
+        feedback.push({ text: result.message, target: { path: target.path, scope: target.scope } });
       }
     }
     return feedback;
@@ -199,14 +244,14 @@ export function registerCommentChecker(pi: ExtensionAPI, settings: ToolkitSettin
     state: CheckerSession,
     current: () => boolean,
     targetsFor: () => Promise<CheckerTarget[]>,
-  ): Promise<string[]> => {
+  ): Promise<CheckerFeedback[]> => {
     const deadline = performance.now() + RESULT_BUDGET_MS;
-    const expired = Promise.withResolvers<string[]>();
+    const expired = Promise.withResolvers<CheckerFeedback[]>();
     const timer = setTimeout(() => {
       const warning = current()
         ? unavailable(ctx, state, "Result-handler budget exhausted while queued or preparing a file; file was not checked.")
         : undefined;
-      expired.resolve(warning ? [warning] : []);
+      expired.resolve(warning ? [{ text: warning }] : []);
     }, RESULT_BUDGET_MS);
     const next = state.queue.then(() => collectFeedback(targetsFor, ctx, state, deadline, current));
     state.queue = next.catch(() => undefined);
@@ -240,7 +285,12 @@ export function registerCommentChecker(pi: ExtensionAPI, settings: ToolkitSettin
         const feedback = await queueCheck(ctx, state, current, () => resolveCommandTargets(later, ctx));
         if (feedback.length === 0 || !current()) return;
         pi.sendMessage(
-          { customType: LATE_FINDINGS_TYPE, content: [...feedback, REVIEW_CONTEXT].join("\n\n"), display: true },
+          {
+            customType: LATE_FINDINGS_TYPE,
+            content: [...feedback.map(feedbackText), REVIEW_CONTEXT].join("\n\n"),
+            details: feedback,
+            display: true,
+          },
           { deliverAs: "aside" },
         );
       })
@@ -263,7 +313,10 @@ export function registerCommentChecker(pi: ExtensionAPI, settings: ToolkitSettin
       followBackgroundBash(event, context, state, current);
       const feedback = await checking;
       return feedback.length && current()
-        ? { content: [...event.content, ...feedback.map((text) => ({ type: "text" as const, text }))], additionalContext: REVIEW_CONTEXT }
+        ? {
+            content: [...event.content, ...feedback.map((entry) => ({ type: "text" as const, text: feedbackText(entry) }))],
+            additionalContext: REVIEW_CONTEXT,
+          }
         : undefined;
     });
   };

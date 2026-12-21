@@ -4,11 +4,11 @@
  * oh-my-openagent contributors, licensed under the Sustainable Use License 1.0 (see LICENSE-SUL-1.0 and NOTICE).
  * OMP adaptation: native selectors, consent-only follow-up, and a deterministic snapshot-record tool.
  */
-import { join } from "node:path";
+import { isAbsolute, join } from "node:path";
 
 import { type ExtensionAPI, type ExtensionContext, getAgentDir } from "@oh-my-pi/pi-coding-agent";
 
-import { initDeepCard } from "#src/init-deep-card.ts";
+import { advisorStatusText, advisorStatusView, initDeepCard } from "#src/init-deep-card.ts";
 import {
   COOLDOWN_MS,
   computeProposal,
@@ -23,6 +23,7 @@ import type { ToolkitSettingsReader } from "#src/settings.ts";
 
 const CHOICES = ["Run now", "Skip this time", "Never in this project", "Never anywhere"];
 const USAGE = "Usage: /init-deep-advisor status|run|skip|never-project|never-global|reset-project|reset-global";
+const ADVISOR_STATUS_TYPE = "omo-toolkit.init-deep-advisor.status";
 
 function notice(pi: ExtensionAPI, ctx: ExtensionContext, message: string, error = false): void {
   if (ctx.hasUI) ctx.ui.notify(message, error ? "warning" : "info");
@@ -58,6 +59,12 @@ async function queueSkill(pi: ExtensionAPI, repo: GitRepository, proposal: objec
 }
 
 export function registerInitDeepAdvisor(pi: ExtensionAPI, settings: ToolkitSettingsReader): void {
+  pi.registerMessageRenderer<Record<string, unknown>>(ADVISOR_STATUS_TYPE, (message, options) =>
+    message.details ? advisorStatusView(message.details, options.expanded) : undefined,
+  );
+  pi.on("context", (event) => ({
+    messages: event.messages.filter((message) => message.role !== "custom" || message.customType !== ADVISOR_STATUS_TYPE),
+  }));
   let generation = 0;
   let timer: Timer | undefined;
   let timerContext: ExtensionContext | undefined;
@@ -169,22 +176,17 @@ export function registerInitDeepAdvisor(pi: ExtensionAPI, settings: ToolkitSetti
         }
         const paths = advisorPaths(repo);
         if (action === "status") {
-          notice(
-            pi,
-            ctx,
-            JSON.stringify(
-              {
-                enabled: settings(ctx).initDeepAdvisor,
-                root: repo.root,
-                global: await readGlobalState(paths.global),
-                project: await readAdvisorState(paths.project),
-                snapshot: await readSnapshot(paths.snapshot),
-                paths,
-              },
-              null,
-              2,
-            ),
-          );
+          const details = {
+            enabled: settings(ctx).initDeepAdvisor,
+            root: repo.root,
+            global: await readGlobalState(paths.global),
+            project: await readAdvisorState(paths.project),
+            snapshot: await readSnapshot(paths.snapshot),
+            paths,
+          };
+          if (ctx.hasUI && ctx.mode === "tui") {
+            pi.sendMessage({ customType: ADVISOR_STATUS_TYPE, content: advisorStatusText(details), details, display: true });
+          } else notice(pi, ctx, advisorStatusText(details));
         } else if (action === "run") {
           const sessionId = ctx.sessionManager.getSessionId();
           const expected = generation;
@@ -219,7 +221,20 @@ export function registerInitDeepAdvisor(pi: ExtensionAPI, settings: ToolkitSetti
     },
   });
 
-  const parameters = pi.zod.object({ action: pi.zod.enum(["status", "record"]), mode: pi.zod.enum(["local", "committed"]).optional() });
+  const guide = pi.zod.string().refine((path) => {
+    const segments = path.split("/");
+    return (
+      !isAbsolute(path) &&
+      !/[\\:\p{Cc}]/u.test(path) &&
+      segments.at(-1) === "AGENTS.md" &&
+      segments.every((segment) => segment !== "" && segment !== "." && segment !== "..")
+    );
+  }, "Expected a repository-relative AGENTS.md path");
+  const parameters = pi.zod.object({
+    action: pi.zod.enum(["status", "record"]),
+    mode: pi.zod.enum(["local", "committed"]).optional(),
+    guidance: pi.zod.object({ created: pi.zod.array(guide), updated: pi.zod.array(guide) }).optional(),
+  });
   pi.registerTool({
     ...initDeepCard,
     name: "toolkit_init_deep",
@@ -228,7 +243,7 @@ export function registerInitDeepAdvisor(pi: ExtensionAPI, settings: ToolkitSetti
       "Read init-deep advisor status, or record the current repository snapshot after init-deep's independent verification PASS and settled delivery. Record derives HEAD/counts/time itself; mode is required. It is not verification evidence.",
     approval: "write",
     parameters,
-    async execute(_id, params: { action: "status" | "record"; mode?: "local" | "committed" }, _signal, _update, ctx) {
+    async execute(_id, params: typeof parameters.infer, _signal, _update, ctx) {
       try {
         const repo = await gitRepository(ctx.cwd);
         if (!repo) throw new Error("A Git worktree with a committed HEAD is required");
@@ -252,8 +267,16 @@ export function registerInitDeepAdvisor(pi: ExtensionAPI, settings: ToolkitSetti
           timestamp: Date.now(),
           mode: params.mode,
         };
+        const created = params.guidance && [...new Set(params.guidance.created)];
+        const authored = new Set(created);
+        const updated = params.guidance?.updated.filter((path) => {
+          if (authored.has(path)) return false;
+          authored.add(path);
+          return true;
+        });
+        const details = created && updated ? { ...fields, guidance: { created, updated } } : fields;
         await writeState(paths.snapshot, { version: 1, ...fields });
-        return { content: [{ type: "text", text: JSON.stringify(fields) }], details: fields };
+        return { content: [{ type: "text", text: JSON.stringify(fields) }], details };
       } catch (error) {
         return {
           content: [{ type: "text", text: `Init-deep snapshot not recorded: ${error instanceof Error ? error.message : String(error)}` }],
