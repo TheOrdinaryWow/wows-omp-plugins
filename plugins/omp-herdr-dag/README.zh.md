@@ -7,9 +7,9 @@
 
 [English](README.md) | 简体中文
 
-> 在 Herdr 侧边窗格里用一张实时图看 OMP 在做什么：待办、计划，以及每个正在干活的子代理。
+> 用一张实时依赖图查看哪些任务已完成、哪些在运行，以及它们在等谁。
 
-代理处理一长串待办、执行已批准的计划，或者同时跑很多子代理时，单看对话很难弄清进展。如果你在 Herdr 终端复用器里运行 OMP，这个插件会在旁边打开一个窗格，显示一张实时的依赖图：哪些做完了，哪些在进行，哪些在等谁；每个子代理正在用的工具、最近的输出、模型和费用也都能看到。它也会显示 `omo-prometheus` 的 Atlas 计划。窗格只负责看，从不启动工作、完成待办或修改计划。
+图中显示待办、已批准的计划，以及 `omo-prometheus` 的 Atlas 计划。点开任务可以查看相关子代理的模型、当前工具、最近输出、重试和用量。图是只读的。
 
 ## 安装
 
@@ -17,15 +17,19 @@
 omp plugin install omp-herdr-dag@wows-omp-plugins
 ```
 
-需要：
-
-- OMP 19.8.1 或更高版本，并在 Herdr 的窗格中以交互方式启动；
-- `PATH` 中有 `herdr` 命令；
-- Bun：`PATH` 中有 `bun`，或者在 `viewerRuntime` 中指定。
-
-支持 Linux。macOS 使用同一套代码，但没有测试过。不支持 Windows。安装后重启 OMP。
+安装后重启 OMP。会话内的依赖图需要 OMP 19.8.1 或更高版本。可选的侧边窗格需要 Herdr，以及能够通过 `PATH` 或 `viewerRuntime` 找到的 Bun。窗格支持 Linux，macOS 使用同一套代码。
 
 ## 快速上手
+
+在 Tern 或普通终端运行 `/dag`。Tern 的宽窗口将依赖层排成多列，手机上则从上到下排列。普通终端按层显示列表。用顶部标签切换轮次，也可以从 **Child tasks** 直接查看子代理。打开节点查看详情，有子代理对话记录时可以选择 **Open transcript**。
+
+**Follow** 会把正在进行的工作保持在视野内。选择节点、切换轮次或折叠层会暂停跟随。**Fold finished** 折叠已完成的层。**Critical path** 标出按耗时计算最长的依赖链。每张任务卡片列出直接依赖。
+
+用方向键移动、Enter 打开，`[` 和 `]` 切换轮次，`c` 折叠，`p` 切换关键路径，`f` 切换跟随。在详情中，用左右键选择关联节点或对话记录，再按 Enter 打开。上下键滚动详情或对话记录，Esc 返回或关闭依赖图。
+
+`/dag summary` 在会话以及支持扩展命令的 RPC、ACP 客户端中显示文字摘要。无界面工作流可以用只读工具 `dag_status` 获取同样的摘要。
+
+### Herdr 侧边窗格
 
 使用默认设置时，已批准的计划开始执行时窗格会自动打开。随时可以手动打开或关闭：
 
@@ -37,7 +41,7 @@ omp plugin install omp-herdr-dag@wows-omp-plugins
 
 在窗格中，用方向键在节点之间移动，Enter 展开节点，`t` 切换到 Tasks 视图，`o` 查看子代理的对话记录，`?` 查看帮助。
 
-## 用法
+## 使用 Herdr 窗格
 
 ### 窗格什么时候打开
 
@@ -143,7 +147,7 @@ omp plugin config list wows-omp-plugin-omp-herdr-dag
 { "settings": { "wows-omp-plugin-omp-herdr-dag": { "displayTiming": "atlas-only" } } }
 ```
 
-设置在启动、切换会话以及每次执行 `/dag-pane` 命令时读取。位置、大小和颜色的修改会在下次打开窗格或图更新时生效。值无效时会回退到默认值，并给出警告。
+启动、切换会话、打开 `/dag` 或运行 `/dag-pane` 时会重新读取设置。位置、大小和颜色的修改会在下次打开窗格或图更新时生效。值无效时会回退到默认值，并给出警告。
 
 | 设置 | 默认值 | 作用 |
 | --- | --- | --- |
@@ -172,7 +176,7 @@ omp plugin config list wows-omp-plugin-omp-herdr-dag
 
 ## 已知限制
 
-- 只能在 Herdr 中使用，不支持 Windows。
+- 独立的 Herdr 窗格不支持 Windows。
 - 子代理再启动的子代理只显示为标有 `activity unavailable` 的状态卡片，看不到它们的工具、输出或用量。
 - 升级插件后，必须重启 OMP 才能再次打开窗格。插件会提示你这一点；已经打开的窗格可以继续使用。
 - 显示的数字和对话记录取决于 OMP 报告了什么。
@@ -181,7 +185,7 @@ omp plugin config list wows-omp-plugin-omp-herdr-dag
 
 ## 更多细节
 
-[REFERENCE.zh.md](REFERENCE.zh.md) 介绍了窗格在什么条件下运行（包括 RPC、ACP 和无界面会话）、如何识别计划执行、图的布局和窗格位置规则、待办依赖的格式、与 omo-prometheus 的接口，以及本地文件。
+[REFERENCE.zh.md](REFERENCE.zh.md) 介绍了会话视图和窗格、计划识别、图的布局和窗格位置、待办依赖的格式、与 omo-prometheus 的接口，以及本地存储。
 
 ## 许可证
 

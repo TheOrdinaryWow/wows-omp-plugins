@@ -8,6 +8,8 @@ import type { ExtensionAPI, ExtensionContext } from "@oh-my-pi/pi-coding-agent";
 import { AgentRegistry } from "@oh-my-pi/pi-coding-agent/registry/agent-registry";
 import { isLocalAgentSession } from "@oh-my-pi/pi-coding-agent/session/agent-session-handle";
 
+import { showDag } from "./dag-console.ts";
+import { type DagDestination, dagSummary, parseDagUrl } from "./dag-navigation.ts";
 import { projectRuns } from "./dag-projection.ts";
 import { shouldDisplay } from "./display-timing.ts";
 import { createHerdr, type HerdrExec, type HerdrExecResult } from "./herdr.ts";
@@ -24,7 +26,6 @@ import { TODO_EDGES_ENTRY, type TodoEdgesEntry, TodoSource } from "./sources/tod
 import { registerTodoWrapper } from "./sources/todo-wrapper.ts";
 import { herdrSocketPath, SnapshotServer, type SnapshotTimer, SnapshotWriter } from "./transport.ts";
 
-// Internal seams: production uses the host environment, platform, exec and timers.
 interface Dependencies {
   exec?: HerdrExec;
   platform?: NodeJS.Platform;
@@ -66,6 +67,8 @@ class DagExtension {
   #server?: SnapshotServer;
   #writer?: SnapshotWriter;
   #snapshot?: Snapshot;
+  #viewListener?: (snapshot: Snapshot) => void;
+  #viewOpen = false;
   #collectionTimer?: NodeJS.Timeout;
   #sessionId = "";
   #paths: SessionPaths = { snapshot: "", state: "" };
@@ -172,6 +175,7 @@ class DagExtension {
     const next = this.#buildSnapshot();
     const previous = this.#snapshot;
     this.#snapshot = next;
+    this.#viewListener?.(next);
     if (!this.#server) return;
     const ops: Op[] = [];
     if (previous) {
@@ -266,6 +270,7 @@ class DagExtension {
       this.#sampleTheme();
       const snapshot = this.#buildSnapshot();
       this.#snapshot = snapshot;
+      this.#viewListener?.(snapshot);
       if (interactive && this.#collectionTimer === undefined) {
         const tick = () => void this.run(() => this.#collect());
         this.#collectionTimer = this.#deps.timer ? this.#deps.timer.setInterval(tick, 2_000) : setInterval(tick, 2_000);
@@ -292,6 +297,47 @@ class DagExtension {
     this.#publish();
     await this.#evaluate();
     if (!this.#stopping) this.#pane?.onResize();
+  }
+
+  async summary(): Promise<string> {
+    await this.run(() => {
+      this.#pollTodo();
+      this.#publish();
+    });
+    return dagSummary(this.#snapshot);
+  }
+
+  async inspect(ctx: ExtensionContext, destination?: DagDestination): Promise<void> {
+    if (!ctx.hasUI || ctx.mode !== "tui") {
+      if (!destination) ctx.ui.notify(await this.summary(), "info");
+      return;
+    }
+    await this.run(async () => {
+      await this.#readSettings(ctx);
+      this.#pollTodo();
+      this.#publish();
+    });
+    const snapshot = this.#snapshot;
+    if (this.#stopping || !snapshot || this.#viewOpen) return;
+    if (destination) {
+      const run = snapshot.runs.find(({ id }) => id === destination.runId);
+      if (!run || (destination.nodeId && !run.nodes.some(({ id }) => id === destination.nodeId))) {
+        ctx.ui.notify("This DAG run or node is no longer in the session graph", "info");
+        return;
+      }
+    }
+    this.#viewOpen = true;
+    try {
+      await showDag(ctx, snapshot, destination, (listener) => {
+        this.#viewListener = listener;
+        if (this.#snapshot && this.#snapshot !== snapshot) listener(this.#snapshot);
+        return () => {
+          this.#viewListener = undefined;
+        };
+      });
+    } finally {
+      this.#viewOpen = false;
+    }
   }
 
   async #restoreHerdr(ctx: ExtensionContext, snapshot: Snapshot, previousId: string, start = false): Promise<void> {
@@ -506,6 +552,31 @@ class DagExtension {
 
 export default function herdrDag(pi: ExtensionAPI, deps: Dependencies = {}): void {
   const extension = new DagExtension(pi, deps);
+  pi.registerCommand("dag", {
+    description: "Open the session dependency graph, or show a text summary",
+    handler: async (args, ctx) => {
+      const action = args.trim();
+      if (!action) await extension.inspect(ctx);
+      else if (action === "summary") ctx.ui.notify(await extension.summary(), "info");
+      else ctx.ui.notify("Usage: /dag [summary]", "warning");
+    },
+  });
+  pi.registerTool({
+    name: "dag_status",
+    label: "DAG status",
+    description: "Read the current session's todo, approved plan, Atlas and child task status as text.",
+    parameters: pi.typebox.Type.Object({}),
+    approval: "read",
+    async execute() {
+      return { content: [{ type: "text", text: await extension.summary() }], details: undefined };
+    },
+  });
+  pi.registerLinkScheme("dag");
+  pi.on("link_activate", async (event, ctx) => {
+    if (event.scheme !== "dag") return;
+    const destination = parseDagUrl(event.url);
+    if (destination) await extension.inspect(ctx, destination);
+  });
   registerTodoWrapper(pi, {
     enabled: () => extension.dependenciesEnabled(),
     onEdges: (data) => extension.edges(data),

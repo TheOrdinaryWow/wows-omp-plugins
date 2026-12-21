@@ -4,9 +4,11 @@ English | [简体中文](REFERENCE.zh.md)
 
 ## Activation
 
-Pane management, the viewer, transport subscriptions and snapshot publishing require `mode: "tui"`, `hasUI: true` and all three Herdr environment variables (`HERDR_ENV`, `HERDR_PANE_ID` and `HERDR_SOCKET_PATH`). RPC/rpc-ui and ACP stay inactive even with `hasUI` true or inherited Herdr variables; SDK and headless sessions with `hasUI: false` never start or split panes. Noninteractive child sessions do not start a viewer. Outside Herdr, `/dag-pane` reports that the pane is unavailable; the `todo` wrapper and its `edges` field stay registered and work in every mode. On Windows the plugin shows a one-time notice.
+The extension replays the current branch and observes todo results, native plan approvals, Atlas events and child task activity in the session process. Interactive sessions sample canonical todo edits and stalled tasks independently of any pane. `/dag` opens the in-session view in Tern and the plain TUI. RPC and ACP clients that dispatch extension commands receive a text summary from `/dag` or `/dag summary`. The read-only `dag_status` tool returns the same text for headless workflows.
 
-Settings are read for the session's working directory on startup, session switch and each command; they do not restart a running viewer. Upgrading the plugin removes the installed copy the running OMP loaded, so the plugin refuses to open a new pane until OMP restarts instead of opening a broken one.
+Only the separate `/dag-pane` viewer requires `mode: "tui"`, `hasUI: true` and the three Herdr variables (`HERDR_ENV`, `HERDR_PANE_ID` and `HERDR_SOCKET_PATH`). This path owns Unix socket publication and recovery files. Noninteractive sessions skip pane management, including RPC or ACP clients that inherit Herdr variables. On Windows the plugin shows a one-time pane notice.
+
+Settings are read for the session's working directory on startup, session switch, opening `/dag`, and running `/dag-pane`. Upgrading removes the installed copy the running OMP loaded, so opening another Herdr pane requires a restart.
 
 Bun discovery tries `bun` first, then the host executable only if its `--version` output looks like a Bun semantic version; the plugin does not assume a compiled OMP executable can run the viewer. Missing Bun produces a warning and skips pane management.
 
@@ -20,7 +22,15 @@ Queued synthetic developer approval messages go through the same checks as a new
 
 While Atlas is bound, an all-mirror todo list cannot claim or consume an armed native plan approval. The Atlas run claims it instead, and releasing Atlas ends that plan execution. The Atlas mirror phases then reappear as plain blue todos, as they do when integration is disabled. An approval that arrives while Atlas integration is disabled is still claimed by the first new native list.
 
-## Graph layout
+## In-session graph
+
+Both renderers use the Herdr model's phase bands, dependency layers, ordering, critical path and fold rules. Tern draws cards in columns and stacks the layers on narrow screens. The terminal windows a layered list around the current selection or followed node. Direct dependencies appear as badges in Tern and inline in the terminal. In the detail view, Open actions lead to the referenced dependency or child transcript. The running target is held by identity until it finishes. The graph, detail and transcript update from the same session projection, and view state lasts for the current opening of `/dag`.
+
+The extension registers `dag:run/<encoded-run-id>` and `dag:run/<encoded-run-id>/node/<encoded-node-id>` for the plain TUI. Each segment is encoded with `encodeURIComponent`. Targets must exist in the current session graph. Terminal details show a DAG link for a related node when the host can route link clicks, and an Open button otherwise. Tern uses native Open actions.
+
+`bun run tern:shot omp-herdr-dag graph` exercises the installed plugin with real session state from `/todo import TODO.md`. The scenario's isolated extension supplies explicit edges and a child lifecycle and progress frame. The transcript is read from the adjacent JSONL fixture. No model request is needed.
+
+## Herdr graph layout
 
 - The critical path uses only explicit dependency edges, weighting each node by its observed elapsed time or by 1 when unstarted, and is drawn with heavy lines. At crossings only its own arms stay heavy; where it shares a stroke with the selection, the critical path wins. Runs without explicit edges have no critical path.
 - The default transitive reduction hides a direct forward edge when a longer forward path orders the same two nodes, so final gates that depend on every task hang off the last task as one fan-out. Fix and backward edges are always drawn, and the critical path still uses every dependency.
@@ -70,11 +80,11 @@ The agent declares dependencies by passing `edges` to `todo`, naming tasks by th
 }
 ```
 
-The plugin strips `edges` before passing the call to the native `todo`. The wrapper preserves native mutations, details, hooks, approval and batch failure. Tern shows the native todo card unchanged; the terminal shows an equivalent card drawn by the plugin (the phased checklist under a `Todo done/total` head), without the native card's collapsed selection and completion strike animation. A native operation error records no edges. Unknown, self-referencing or cyclic edges are dropped with a `Herdr DAG edges:` warning. Removing or changing tasks prunes their edges, and `init` starts a fresh generation.
+The plugin strips `edges` before passing the call to the native `todo`. The wrapper preserves native mutations, details, hooks, approval and batch failure. Tern uses the native todo card. The terminal shows a phased checklist with a `Todo done/total` head. Unknown, self-referencing or cyclic dependencies are dropped with a `Herdr DAG edges:` warning. A native error records no edges. Removing or changing tasks prunes their edges, and `init` starts a fresh generation.
 
 ## Local storage
 
-Durable files live under `ctx.sessionManager.getSessionDir()/herdr-dag/<sessionId>/`; in-memory sessions (`--no-session`) use `os.tmpdir()/omp-herdr-dag/sessions/<sessionId>/`. They are versioned JSON, written through temporary-file replacement. `snapshot.json` and `pane.json` are version 2 and upgrade version 1 on load, keeping recovery data, ownership and dismissal. A v1 pane record without a socket path relaunches only its recorded pane and never adopts others. `view-state.json` stays at version 1; unknown or newer versions are ignored and replaced.
+Herdr pane recovery files live under `ctx.sessionManager.getSessionDir()/herdr-dag/<sessionId>/`. In-memory sessions (`--no-session`) with a Herdr pane use `os.tmpdir()/omp-herdr-dag/sessions/<sessionId>/`. Files are versioned JSON, written through temporary-file replacement. `snapshot.json` and `pane.json` are version 2 and upgrade version 1 on load, keeping recovery data, ownership and dismissal. A v1 pane record without a socket path relaunches its recorded pane. `view-state.json` stays at version 1. Unknown or newer versions are replaced.
 
 | File | Stored fields |
 | --- | --- |
@@ -90,6 +100,6 @@ The host session also stores custom entries: `omp-herdr-dag:plan-execution` (`v`
 
 Live transport uses a Unix socket at `os.tmpdir()/omp-herdr-dag/<hash>.sock`, keyed by the Herdr host pane and process ID, in a private directory. Socket deltas are coalesced, with a full resync after a sequence mismatch or excessive backlog. Snapshots serve only restart recovery.
 
-At session start, `retentionDays` prunes other plugin-owned session directories whose newest file is older than the cutoff. It never prunes the current session, host transcripts, Atlas bundles or custom entries in host sessions.
+At Herdr pane setup on session start, `retentionDays` prunes other plugin-owned session directories whose newest file is older than the cutoff. It never prunes the current session, host transcripts, Atlas bundles or custom entries in host sessions.
 
 The plugin publishes no plugin-state snapshot of its own; clients can read native todo and subagent state from host RPC data and Atlas state from `omo-prometheus`'s snapshot.

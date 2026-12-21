@@ -425,7 +425,7 @@ export function layoutRun(run: Run, options: LayoutOptions): RunLayout {
     const real = layer.nodes.flatMap((node) => (node.node ? [node.node] : []));
     layer.folded = options.foldCompleted && real.length > 0 && real.every((node) => isTerminal(node.state));
   }
-  const rows = wrapRows(wide, options.width);
+  const rows = options.width === Number.POSITIVE_INFINITY ? undefined : wrapRows(wide, options.width);
   const { layers, dummies, edges } = rows ? wrap(drawn, wide, rows) : wide;
   const folded: FoldedLayer[] = layers
     .filter((layer) => layer.folded)

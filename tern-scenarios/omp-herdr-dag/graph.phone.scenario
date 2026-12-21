@@ -1,0 +1,8 @@
+touch tap 1 52 106
+plugins expect "Open transcript"
+touch tap 1 52 106
+plugins expect "1 finished · folded"
+touch tap 1 195 450
+plugins expect "Open transcript"
+touch tap 1 100 616
+plugins expect "Malformed inputs now report the position"

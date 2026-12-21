@@ -1,0 +1,23 @@
+run "/todo import TODO.md"
+plugins expect "Imported 3 phase(s), 5 task(s)"
+run "/dag summary"
+wait 500
+run "/dag-fixture"
+wait 500
+run "/dag"
+plugins expect "demo/parser-model · 62%"
+shot graph
+# expect-layout omp-herdr-dag-board
+# expect-layout omp-herdr-dag-dependency
+click [data-role="omp.herdr-dag.toggle-c"]
+plugins expect "1 finished · folded"
+shot folded
+# expect-layout omp-herdr-dag-folded
+click .omp-herdr-dag-node[data-state="accent"]
+plugins expect "Open transcript"
+shot detail
+# expect-layout omp-herdr-dag-task-detail
+key Enter
+plugins expect "Malformed inputs now report the position"
+shot transcript
+# expect-layout omp-herdr-dag-transcript-body

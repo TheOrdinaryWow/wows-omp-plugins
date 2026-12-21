@@ -7,9 +7,9 @@
 
 English | [简体中文](README.zh.md)
 
-> Watch what OMP is doing as a live graph in a Herdr side pane: todos, plans and every subagent at work.
+> See what's done, what's running and which work is waiting on a dependency.
 
-When the agent works through a long todo list, carries out an approved plan or runs many subagents at once, the conversation alone makes it hard to see what is happening. If you run OMP inside the Herdr terminal multiplexer, this plugin opens a pane next to it with a live dependency graph: what is done, what is running, what is waiting on what, and for each subagent its current tool, recent output, model and cost. It also shows `omo-prometheus` Atlas plans. The pane only watches; it never starts work, completes todos or changes a plan.
+Open a live graph of todos, approved plans and Atlas plans from `omo-prometheus`. Select a task to see its subagents' models, current tools, recent output, retries and usage when available. The graph is read-only.
 
 ## Install
 
@@ -17,15 +17,19 @@ When the agent works through a long todo list, carries out an approved plan or r
 omp plugin install omp-herdr-dag@wows-omp-plugins
 ```
 
-You need:
-
-- OMP 19.8.1 or newer, started interactively inside a Herdr pane;
-- the `herdr` command on your `PATH`;
-- Bun, either `bun` on your `PATH` or set in `viewerRuntime`.
-
-Linux is supported. macOS uses the same code but has not been tested. Windows is not supported. Restart OMP after installing.
+Restart OMP after installing. The in-session graph requires OMP 19.8.1 or newer. The optional side pane requires Herdr and a Bun executable on `PATH` or in `viewerRuntime`. The pane supports Linux and uses the same code on macOS.
 
 ## Quick start
+
+Run `/dag` in Tern or a plain terminal. In Tern, dependency layers are laid out in columns on a wide window and stacked on a phone. The terminal shows the same layers as a list. Use the run tabs to switch between runs and **Child tasks** to inspect subagents directly. Select a node for details, then choose **Open transcript** when a child transcript is available.
+
+**Follow** keeps the current running work in view. Selecting a node, changing runs or folding layers pauses it. **Fold finished** collapses completed layers, and **Critical path** marks the longest dependency chain by elapsed time. Each card lists its direct dependencies.
+
+Use the arrow keys to move, Enter to open, `[` and `]` to switch runs, `c` to fold, `p` to toggle the critical path and `f` to toggle follow. In details, use Left and Right to choose a linked node or transcript and Enter to open it. Up and Down scroll the details and transcript. Esc goes back or closes the graph.
+
+Run `/dag summary` for text output in the session or in RPC and ACP clients that accept extension commands. In headless workflows, `dag_status` returns the same summary as a read-only tool.
+
+### Herdr side pane
 
 With the default settings, the pane opens by itself when an approved plan starts running. To open or close it at any time:
 
@@ -37,7 +41,7 @@ With the default settings, the pane opens by itself when an approved plan starts
 
 In the pane, use the arrow keys to move between nodes, Enter to expand one, `t` to switch to the Tasks view, `o` to read a subagent's transcript, and `?` for help.
 
-## Usage
+## Using the Herdr pane
 
 ### When the pane opens
 
@@ -143,7 +147,7 @@ To change a setting for one project only, add it to `.omp/plugin-overrides.json`
 { "settings": { "wows-omp-plugin-omp-herdr-dag": { "displayTiming": "atlas-only" } } }
 ```
 
-Settings are read at startup, on a session switch and with each `/dag-pane` command. Position, size and color changes take effect the next time the pane opens or the graph updates. An invalid value falls back to its default with a warning.
+Settings are read at startup, on a session switch and when opening `/dag` or running `/dag-pane`. Position, size and color changes take effect the next time the pane opens or the graph updates. An invalid value falls back to its default with a warning.
 
 | Setting | Default | What it changes |
 | --- | --- | --- |
@@ -172,7 +176,7 @@ Settings are read at startup, on a session switch and with each `/dag-pane` comm
 
 ## Known limitations
 
-- Works only in Herdr, and not on Windows.
+- The separate Herdr pane is unavailable on Windows.
 - Subagents started by other subagents appear only as status cards marked `activity unavailable`, without their tools, output or usage.
 - After upgrading the plugin, the pane cannot open again until you restart OMP. The plugin tells you so; a pane that is already open keeps working.
 - Numbers and transcripts depend on what OMP reports.
@@ -181,7 +185,7 @@ Settings are read at startup, on a session switch and with each `/dag-pane` comm
 
 ## More details
 
-[REFERENCE.md](REFERENCE.md) covers when the pane can run (including RPC, ACP and headless sessions), how a plan execution is recognized, graph layout and placement rules, the format of todo dependencies, the interface with omo-prometheus, and the local files.
+[REFERENCE.md](REFERENCE.md) covers the session view and pane, plan detection, graph layout and placement, the todo dependency format, the interface with omo-prometheus, and local storage.
 
 ## License
 

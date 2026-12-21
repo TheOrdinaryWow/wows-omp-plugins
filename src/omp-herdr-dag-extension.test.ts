@@ -172,6 +172,7 @@ async function scenario(name: string, root: string): Promise<void> {
     registerTool: (tool: RegisteredTool) => tools.set(tool.name, tool),
     registerCommand: (command: string, spec: { handler: (args: string, ctx: ExtensionContext) => Promise<void> }) =>
       commands.set(command, spec.handler),
+    registerLinkScheme: () => {},
     appendEntry: (customType: string, data: unknown) => manager.appendCustomEntry(customType, data),
   } as unknown as ExtensionAPI;
   const list: TodoPhase[] = [
@@ -290,8 +291,8 @@ async function scenario(name: string, root: string): Promise<void> {
     if (name === "non-ui" || name === "windows" || name === "outside-herdr" || name.startsWith("rpc")) {
       await hook("session_start");
       await hook("session_switch", { reason: "new" });
-      assert.deepEqual([...tools.keys()], ["todo"]);
-      assert.equal(commands.size, name === "non-ui" || name.startsWith("rpc") ? 0 : 1);
+      assert.deepEqual([...tools.keys()], ["dag_status", "todo"]);
+      assert.deepEqual([...commands.keys()], name === "non-ui" || name.startsWith("rpc") ? ["dag"] : ["dag", "dag-pane"]);
       assert.equal(calls.length, 0);
       assert.equal(hellos, 2);
       if (name.startsWith("rpc")) {
@@ -300,7 +301,10 @@ async function scenario(name: string, root: string): Promise<void> {
         await hook("agent_end");
         assert.equal(calls.length, 0);
         assert.equal(hellos, 2);
-        assert.equal(notices.length, 0);
+        const summary = commands.get("dag");
+        assert(summary);
+        await summary("", ctx);
+        assert.match(notices.join("\n"), /\[Running\] A[\s\S]*\[Pending\] B/);
         assert.equal(clock.pending, 0);
         assert.equal(await Bun.file(join(dir(), "snapshot.json")).exists(), false);
       }
@@ -312,6 +316,29 @@ async function scenario(name: string, root: string): Promise<void> {
       if (name === "outside-herdr") {
         await command();
         assert.equal(notices.length, 1);
+        await proposal();
+        await hook("before_agent_start", { prompt: handoff });
+        await todo("init", [...list, { name: "Atlas tasks", tasks: [{ content: "Mirrored task", status: "pending" }] }]);
+        const now = Date.now();
+        bus.emit("atlas:snapshot", {
+          v: 1,
+          sessionId: manager.getSessionId(),
+          plan: { id: "review-plan", name: "Review plan", planFilePath: "plan.md", cwd },
+          status: "running",
+          done: 0,
+          total: 1,
+          rows: [{ id: "T1", title: "Authoritative row", kind: "task", agent: "task", status: "open", dependsOn: [], updatedAt: now }],
+          live: {},
+          timeline: [],
+          at: now,
+        });
+        const summary = commands.get("dag");
+        assert(summary);
+        await summary("summary", ctx);
+        assert.match(notices.at(-1) ?? "", /Plan execution[\s\S]*Atlas · Review plan[\s\S]*Authoritative row/);
+        assert(!notices.at(-1)?.includes("Mirrored task"));
+        assert.equal(calls.length, 0);
+        assert.equal(await Bun.file(join(dir(), "snapshot.json")).exists(), false);
       }
       const wrapper = tools.get("todo");
       assert(wrapper);
