@@ -31,6 +31,11 @@ export function createTernLayout(prefix: string) {
 .${detail} { flex: 1; }
 .${back} { display: none; }
 .${actions}, .${detailActions} { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.${actions} .sf-menu { align-self: center; }
+:is(.${actions}, .${detailActions}) > :is(.sf-button[data-variant="primary"], :has(:is(.sf-button, .sf-menu-trigger)[data-variant="primary"])) {
+  order: 1;
+  margin-left: auto;
+}
 @container ${root} (width >= 560px) {
   .${panes} { height: min(54vh, 36rem); }
 }
@@ -40,6 +45,14 @@ export function createTernLayout(prefix: string) {
   .${actions}:not(.${selected}) > .${detailActions} { display: none; }
   .${back} { display: flex; align-self: flex-start; }
   .${actions} { flex: none; margin-top: auto; }
+}
+.sf-overlay.ph .${root} :is(.sf-button, .sf-menu-trigger, .sf-input, .sf-item),
+.sf-overlay.ph :has(> .${root}) :is(.sf-tabs.seg, .sf-tab) {
+  min-height: var(--tp-ctl, 44px);
+}
+.sf-overlay.ph .${root} :is(.sf-button, .sf-menu-trigger),
+.sf-overlay.ph :has(> .${root}) .sf-tab {
+  min-width: var(--tp-ctl, 44px);
 }
 .sf-overlay.ph:is(.ph-lg, .ph-up) .sf-ov-body > :has(.${root}),
 .sf-overlay.ph:is(.ph-lg, .ph-up) .sf-ov-body > :has(.${root}) > :has(> .${root}),
