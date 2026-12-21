@@ -14,7 +14,14 @@ cpSync(join(skills, "programming"), programming, { recursive: true });
 const uv = Bun.which("uv");
 const cargo = Bun.which("cargo");
 const go = Bun.which("go");
-const isolatedEnv = { ...process.env, UV_PYTHON_DOWNLOADS: "never", RUSTUP_AUTO_INSTALL: "0", NO_COLOR: "1", POLARS_MAX_THREADS: "2" };
+const isolatedEnv = {
+  ...process.env,
+  BUN_OPTIONS: undefined,
+  UV_PYTHON_DOWNLOADS: "never",
+  RUSTUP_AUTO_INSTALL: "0",
+  NO_COLOR: "1",
+  POLARS_MAX_THREADS: "2",
+};
 
 async function run(args: string[], cwd = root, env: NodeJS.ProcessEnv = isolatedEnv) {
   const child = Bun.spawn(args, { cwd, env, stdout: "pipe", stderr: "pipe" });
