@@ -875,8 +875,18 @@ export class AdrPreview {
     else this.#message = { text: "Press Shift+W to write every file, or Esc to cancel", level: "info" };
   }
 
+  #back(): void {
+    this.#showDetail = false;
+    this.#sidebar.moved();
+    this.#changed();
+  }
+
   #key(key: KeyEvent): boolean {
     if (key.kind === "release") return false;
+    if (this.#pane.native && this.#showDetail && (key.id === "left" || key.id === "backspace")) {
+      this.#back();
+      return true;
+    }
     const write = shiftLetter(key) === "W";
     if (!write && !["escape", "up", "down", "home", "end", "pageUp", "pageDown", "enter"].includes(key.id)) return false;
     this.#message = undefined;
@@ -988,11 +998,7 @@ export class AdrPreview {
           list: sidebar,
           detail,
           showDetail: this.#showDetail,
-          onBack: () => {
-            this.#showDetail = false;
-            this.#sidebar.moved();
-            this.#changed();
-          },
+          onBack: () => this.#back(),
           actions: [button("write", `Write ${this.#count}`, shiftKeys("W"), "primary"), button("cancel", "Cancel", ["escape"], "quiet")],
         }),
       ];

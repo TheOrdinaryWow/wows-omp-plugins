@@ -6,3 +6,19 @@ click ".adr-console-layout-back button"
 settle .adr-console-layout-list .sf-item
 shot preview-back
 # expect-layout adr-console-layout-list
+run ""
+settle .adr-console-layout-back button
+key Left
+settle .adr-console-layout-list .sf-item.sel
+shot preview-back-left
+# expect-layout adr-console-layout-list
+run ""
+settle .adr-console-layout-back button
+key Backspace
+settle .adr-console-layout-list .sf-item.sel
+shot preview-back-backspace
+# expect-layout adr-console-layout-list
+run ""
+settle .adr-console-layout-back button
+key Escape
+settle-gone .adr-console-layout

@@ -1,0 +1,18 @@
+key Enter
+settle .adr-console-layout-panes.adr-console-layout-show-detail
+key Left
+settle-gone .adr-console-layout-panes.adr-console-layout-show-detail
+settle .adr-console-layout-list .sf-item.sel
+shot preview-back-left
+# expect-layout adr-console-layout-list
+key Enter
+settle .adr-console-layout-panes.adr-console-layout-show-detail
+key Backspace
+settle-gone .adr-console-layout-panes.adr-console-layout-show-detail
+settle .adr-console-layout-list .sf-item.sel
+shot preview-back-backspace
+# expect-layout adr-console-layout-list
+key Enter
+settle .adr-console-layout-panes.adr-console-layout-show-detail
+key Escape
+settle-gone .adr-console-layout

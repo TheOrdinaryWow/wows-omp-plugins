@@ -292,6 +292,26 @@ test("the preview lists Write, the files and Cancel, shows the selected file, an
   expect(results).toEqual([true, false]);
 });
 
+test.each(["left", "backspace"])("%s returns from a native write preview file while Escape cancels", (back) => {
+  const files = [
+    { path: "docs/adr/0005-cache.md", content: "# Cache" },
+    { path: "docs/adr/index.json", content: '{"a":1}' },
+  ];
+  const results: boolean[] = [];
+  const view = new AdrPreview("Write these", files, host, (write) => results.push(write));
+  expect(press(view, back)).toBe(false);
+  press(view, "down");
+  press(view, "enter");
+  expect(props(byKey(view.root, "panes")).class).toContain("show-detail");
+  expect(press(view, back)).toBe(true);
+  expect(props(byKey(view.root, "panes")).class).not.toContain("show-detail");
+  expect(props(byKey(view.root, "rows")).selected).toBe("r2");
+  expect(results).toEqual([]);
+  press(view, "enter");
+  press(view, "escape");
+  expect(results).toEqual([false]);
+});
+
 test("the preview shows written files without the managed-by comment or generated-block markers", async () => {
   const root = await repoFixture();
   const { files } = await createMany(root, "main", [decision], { initialize: true, dryRun: true });
