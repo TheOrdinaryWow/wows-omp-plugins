@@ -203,7 +203,7 @@ export async function writeLauncher(omp: string, context: RunContext, persistSes
   const assignments = Object.entries(context.env).map(([key, value]) => `${key}=${quote(value)}`);
   const launcher = join(context.cwd, ".tern-shot-omp");
   const args = session ? ["--session", join(context.cwd, session)] : persistSession ? [] : ["--no-session"];
-  const command = [omp, ...args].map(quote).join(" ");
+  const command = [omp, "--prepaint=off", ...args].map(quote).join(" ");
   await Bun.write(
     launcher,
     [
