@@ -124,7 +124,7 @@ local function prometheus(state: Object): Workflow?
 		local child = object(row.child)
 		return parts({ words(row.status), words(row.kind), text(child.currentTool) })
 	end, function(row)
-		return row.status ~= "done" and row.status ~= "pending"
+		return row.status == "in_progress" or row.status == "blocked"
 	end)
 	return view
 end

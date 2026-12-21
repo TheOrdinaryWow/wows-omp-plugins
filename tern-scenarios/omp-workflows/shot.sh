@@ -10,7 +10,10 @@ root="$scratch/runtime/wows-omp-plugins"
 mkdir -p "$scratch/app/tern" "$fixtures" "$root/plugin-state/dashboard" "$scratch/terminal-integration"
 ln -s "$repo/tern/omp-workflows" "$fixtures/omp-workflows"
 
-jq -rc 'to_entries[] | {
+jq -rc '
+  .["omo-prometheus"].atlas.rows |= (
+    [range(1; 107) | {id: "T\(.)", title: "Release task \(.)", status: (if . <= 5 then "done" else "open" end), kind: "task"}] + .
+  ) | to_entries[] | {
   schema: "wows-omp-plugins/plugin-state", version: 1, plugin: .key,
   sessionId: "dashboard", seq: 1, updatedAt: "2026-12-21T00:00:00.000Z",
   tern: {pane: "2"}, state: .value

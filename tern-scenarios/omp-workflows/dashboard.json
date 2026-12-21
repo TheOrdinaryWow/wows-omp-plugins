@@ -8,11 +8,11 @@
       "name": "Release the terminal integration",
       "status": "active",
       "done": 5,
-      "total": 8,
-      "runningChildren": 2,
+      "total": 108,
+      "runningChildren": 1,
       "rows": [
-        { "id": "T7", "title": "Capture phone screenshots", "status": "in_progress", "kind": "task" },
-        { "id": "T8", "title": "Verify package install", "status": "pending", "kind": "task" }
+        { "id": "T107", "title": "Capture phone screenshots", "status": "in_progress", "kind": "task" },
+        { "id": "T108", "title": "Verify package install", "status": "blocked", "kind": "task" }
       ]
     }
   },
