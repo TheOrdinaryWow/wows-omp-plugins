@@ -1,6 +1,6 @@
 type "/roadmap"
 wait 400
+wait 1000
 click "[data-role='omp.composer.send']"
-wait 900
 shot console
 # expect-layout roadmap-console-layout
