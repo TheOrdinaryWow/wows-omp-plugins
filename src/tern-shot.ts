@@ -1,0 +1,239 @@
+import { cp, mkdir, mkdtemp, readdir, realpath, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, relative, resolve } from "node:path";
+import { parseArgs } from "node:util";
+
+import { REPO_ROOT, readCatalog } from "@/catalog.ts";
+
+import { installPlugins, prepareRun, run, writeLauncher } from "./tern-shot-runtime.ts";
+
+const USAGE = `Usage: bun run tern:shot <plugin> [scenario...] [--device desktop|phone|both] [--keep] [--omp PATH]
+
+Requires Tern 1.0.1-compatible tooling and omp. With no scenario names, runs all
+<name>.scenario files in tern-scenarios/<plugin>/. A <name>.phone.scenario
+file can add phone-only steps after the shared scenario. Use Tern commands
+such as run "/snippets", touch tap 1 X Y, and shot NAME.
+A comment '# expect-layout PATH' after a shot requires a visible element
+whose layout path contains PATH.
+
+Optional <name>.fixtures/ overlays the scratch root (e.g. cwd/ or omp-agent/).
+Optional <name>.json accepts plugins (additional catalog names), readyText
+(startup surface text, default: No default model selected), and persistSession
+(true to keep session data inside the scratch root during a run).
+Scenarios that need model replies are out of scope. --keep uses a unique scratch
+path and retains those files for inspection after all processes have exited.
+Ordinary runs give displayed paths a stable prefix per checkout and plugin.`;
+const SHOT_NAME = /^shot\s+(?:"([\w.-]+)"|([\w.-]+))(?:\s+#.*)?$/;
+const SCENARIO_NAME = /^[a-z0-9][a-z0-9_-]*$/;
+const DEVICES = {
+  desktop: { width: 1000, height: 760, scale: 1, setup: "" },
+  phone: { width: 390, height: 844, scale: 2, setup: "phone\nhome-indicator 34\n" },
+};
+
+async function optionalText(filename: string): Promise<string> {
+  const file = Bun.file(filename);
+  return (await file.exists()) ? file.text() : "";
+}
+
+async function readScenario(directory: string, name: string) {
+  const source = join(directory, `${name}.scenario`);
+  const text = await Bun.file(source).text();
+  if (!text.trim()) throw new Error(`Empty scenario ${relative(REPO_ROOT, source)}`);
+  const phone = await optionalText(join(directory, `${name}.phone.scenario`));
+  const metadataFile = join(directory, `${name}.json`);
+  const metadata = await optionalText(metadataFile);
+  const config: unknown = metadata ? JSON.parse(metadata) : {};
+  if (
+    !config ||
+    typeof config !== "object" ||
+    ("plugins" in config && (!Array.isArray(config.plugins) || !config.plugins.every((value: unknown) => typeof value === "string"))) ||
+    ("persistSession" in config && typeof config.persistSession !== "boolean") ||
+    ("readyText" in config && (typeof config.readyText !== "string" || !config.readyText.trim() || /[\r\n]/.test(config.readyText)))
+  ) {
+    throw new Error(`Invalid scenario metadata in ${relative(REPO_ROOT, metadataFile)}`);
+  }
+  const plugins: string[] = "plugins" in config && Array.isArray(config.plugins) ? config.plugins : [];
+  const readyText = "readyText" in config && typeof config.readyText === "string" ? config.readyText : "No default model selected";
+  return { name, text, phone, plugins, readyText, persistSession: "persistSession" in config && config.persistSession === true };
+}
+
+async function makeScratch(plugin: string, keep: boolean): Promise<string> {
+  const temp = await realpath(tmpdir());
+  const stem = `tern-shot-${process.getuid?.() ?? "user"}-${Bun.hash(REPO_ROOT).toString(36)}-${plugin}`;
+  if (keep) return mkdtemp(join(temp, `${stem}-`));
+  const scratch = join(temp, stem);
+  try {
+    await mkdir(scratch, { mode: 0o700 });
+  } catch (error) {
+    if (!(error instanceof Error && "code" in error && error.code === "EEXIST")) throw error;
+    throw new Error(`Scratch directory already exists: ${scratch}. See --keep to run separately.`, { cause: error });
+  }
+  return scratch;
+}
+
+async function seedFixtures(directory: string, name: string, root: string): Promise<void> {
+  const fixtures = join(directory, `${name}.fixtures`);
+  try {
+    await cp(fixtures, root, { recursive: true });
+  } catch (error) {
+    if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) throw error;
+  }
+}
+
+async function publishCaptures(staging: string, output: string, script: string, theme: string): Promise<string[]> {
+  const shots = new Map<string, string[]>();
+  let checks: string[] | undefined;
+  for (const line of script.split("\n").map((line) => line.trim())) {
+    const match = line.match(SHOT_NAME);
+    const name = match?.[1] ?? match?.[2];
+    if (name) {
+      const stem = theme === "dark" ? `${name}-dark` : name;
+      if (shots.has(stem)) throw new Error(`Duplicate shot ${name}`);
+      checks = [];
+      shots.set(stem, checks);
+    } else if (line.startsWith("# expect-layout ")) {
+      if (!checks) throw new Error("expect-layout must follow a shot");
+      checks.push(line.slice("# expect-layout ".length));
+    }
+  }
+  if (!shots.size) throw new Error("Scenario has no captures. Add a shot NAME step.");
+  const captures: string[] = [];
+  for (const [stem, checks] of shots) {
+    const image = `${stem}.png`;
+    const layout = `${stem}.layout.json`;
+    const layoutFile = Bun.file(join(staging, layout));
+    if (!(await layoutFile.exists()) || !(await Bun.file(join(staging, image)).exists())) throw new Error(`Missing capture ${stem}`);
+    if (checks.length) {
+      const data = (await layoutFile.json()) as {
+        viewport: { width: number; height: number };
+        elements: { path: string; visible: boolean; rect: [number, number, number, number] }[];
+      };
+      for (const fragment of checks) {
+        const visible = data.elements.some(({ path, visible, rect: [x, y, width, height] }) => {
+          return (
+            visible &&
+            path.includes(fragment) &&
+            width > 0 &&
+            height > 0 &&
+            x < data.viewport.width &&
+            y < data.viewport.height &&
+            x + width > 0 &&
+            y + height > 0
+          );
+        });
+        if (!visible) {
+          throw new Error(`${layout} is missing a visible element matching ${fragment}`);
+        }
+      }
+    }
+    captures.push(image, layout);
+  }
+  for (const file of captures) {
+    await cp(join(staging, file), join(output, file));
+    console.log(relative(REPO_ROOT, join(output, file)));
+  }
+  return captures;
+}
+
+async function main(): Promise<void> {
+  const { values, positionals } = parseArgs({
+    args: process.argv.slice(2),
+    allowPositionals: true,
+    options: {
+      device: { type: "string", default: "both" },
+      keep: { type: "boolean" },
+      omp: { type: "string" },
+      help: { type: "boolean", short: "h" },
+    },
+  });
+  if (values.help) {
+    console.log(USAGE);
+    return;
+  }
+  const [plugin, ...requested] = positionals;
+  if (!plugin) throw new Error(USAGE);
+  const device = values.device;
+  if (device !== "desktop" && device !== "phone" && device !== "both")
+    throw new Error(`Invalid device ${device}. Use desktop, phone, or both.`);
+  const devices: (keyof typeof DEVICES)[] = device === "both" ? ["desktop", "phone"] : [device];
+  const catalog = await readCatalog();
+  if (!catalog.plugins.some((entry) => entry.name === plugin)) throw new Error(`Unknown plugin ${plugin}`);
+  const directory = join(REPO_ROOT, "tern-scenarios", plugin);
+  const names = requested.length
+    ? requested
+    : (await readdir(directory))
+        .flatMap((file) => {
+          const name = file.match(/^([a-z0-9][a-z0-9_-]*)\.scenario$/)?.[1];
+          return name ? [name] : [];
+        })
+        .sort();
+  const scenarios = await Promise.all(
+    [...new Set(names)].map((name) => {
+      if (!SCENARIO_NAME.test(name)) throw new Error(`Invalid scenario name ${name}`);
+      return readScenario(directory, name);
+    }),
+  );
+  if (!scenarios.length) throw new Error(`No scenarios for ${plugin}`);
+  const tern = Bun.which("tern");
+  const omp = Bun.which(values.omp ? resolve(values.omp) : "omp");
+  if (!tern || !omp) throw new Error(`Executable not found: ${!tern ? "tern" : (values.omp ?? "omp")}`);
+  const scratch = await makeScratch(plugin, values.keep ?? false);
+  const abort = new AbortController();
+  const stop = (signal: NodeJS.Signals) => abort.abort(new Error(`Interrupted (${signal})`));
+  process.on("SIGINT", stop);
+  process.on("SIGTERM", stop);
+
+  try {
+    const base = await prepareRun(join(scratch, "versions"), tern, omp, abort.signal);
+    const [ternVersion, ompVersion, revision] = await Promise.all([
+      run([tern, "--version"], base),
+      run([omp, "--version"], base),
+      run(["git", "rev-parse", "HEAD"], { ...base, cwd: REPO_ROOT }),
+    ]);
+    console.log(`${ternVersion} / ${ompVersion}`);
+    for (const scenario of scenarios) {
+      for (const device of devices) {
+        const viewport = DEVICES[device];
+        const output = join(REPO_ROOT, ".tern-shots", plugin, scenario.name, device);
+        await mkdir(output, { recursive: true });
+        for (const theme of ["light", "dark"]) {
+          abort.signal.throwIfAborted();
+          const started = performance.now();
+          const root = join(scratch, scenario.name, device, theme);
+          const context = await prepareRun(root, tern, omp, abort.signal);
+          await seedFixtures(directory, scenario.name, root);
+          const plugins = await installPlugins(omp, catalog, [...new Set([plugin, ...scenario.plugins])], context);
+          await writeLauncher(omp, context, scenario.persistSession);
+          const script = `reduce-motion on\nready\nrun "./.tern-shot-omp"\nplugins expect ${JSON.stringify(scenario.readyText)}\n${viewport.setup}${scenario.text}\n${device === "phone" ? scenario.phone : ""}`;
+          const scriptFile = join(root, `${scenario.name}.txt`);
+          const staging = join(root, "shots");
+          await mkdir(staging);
+          await Bun.write(scriptFile, script);
+          const size = `${viewport.width}x${viewport.height}@${viewport.scale}`;
+          await run(
+            [tern, "shot", scriptFile, "--out", staging, "--flat", "--size", size, "--theme", theme],
+            context,
+            join(output, `tern-${theme}.log`),
+          );
+          const captures = await publishCaptures(staging, output, script, theme);
+          await Bun.write(
+            join(output, `manifest-${theme}.json`),
+            `${JSON.stringify({ ternVersion, ompVersion, revision, plugins, device, size, theme, elapsedMs: Math.round(performance.now() - started), script, captures }, null, 2)}\n`,
+          );
+        }
+      }
+    }
+  } finally {
+    process.off("SIGTERM", stop);
+    process.off("SIGINT", stop);
+    if (values.keep) console.log(`Scratch files: ${scratch}`);
+    else await rm(scratch, { recursive: true, force: true });
+  }
+}
+
+try {
+  await main();
+} catch (error) {
+  console.error(error instanceof Error ? error.message : error);
+  process.exitCode = 1;
+}

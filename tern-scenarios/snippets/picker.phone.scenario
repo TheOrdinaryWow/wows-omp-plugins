@@ -1,0 +1,7 @@
+window-focus on
+touch down 1 96 202
+wait 700
+touch up 1 96 202
+wait 500
+shot row-hold
+# expect-layout div.pk-peek

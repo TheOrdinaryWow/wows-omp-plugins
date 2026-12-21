@@ -35,6 +35,7 @@ REFERENCE*.md                  plugin-state snapshot envelope shared by plugins
 | Type check                    | `bun run check-types`  |
 | Verify catalog matches `plugins/` | `bun run check-catalog` |
 | Run tests                     | `bun run test`         |
+| Capture a plugin in Tern      | `bun run tern:shot <plugin>` |
 
 ## CI and releases
 
@@ -432,12 +433,12 @@ Tern 0.9.31:
 - Tests paint with `renderBlock` (`@oh-my-pi/pi-tui/term/render`), read the
   native tree with `describeTree` (`testing/corpus`) and drive keys with
   `createTestTerminal` (`testing/terminal`).
-- To look at Tern, run `tern serve --control /tmp/t.sock --out DIR`, start omp
-  by typing the path of a launcher script (`tern ctl ... type` takes exactly
-  one argument), then drive it with
-  `tern ctl --control /tmp/t.sock type|key|click X Y|shot NAME`; shot PNGs are
-  at twice the click coordinates. `PI_TUI_TSP_RECORD=file.jsonl omp` records
-  every frame.
+- With `tern` and `omp` on PATH, run `bun run tern:shot snippets` to capture the
+  working-tree plugin in an isolated desktop and 390×844 touch session. The
+  harness loads scripts from `tern-scenarios/<plugin>/` and writes PNGs and layout
+  JSON to `.tern-shots/`. Use `run "/snippets"`, then `shot NAME`,
+  to capture a slash-command sheet. See `bun run tern:shot --help` for device
+  selection and fixtures. Scenarios that require a model reply are out of scope.
 
 On macOS `TMPDIR` is under the `/var` symlink, so Atlas refuses the temporary
 session directories in `src/omo-prometheus-execution.test.ts`; run the suite

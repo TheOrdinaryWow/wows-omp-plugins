@@ -1,0 +1,6 @@
+run "/snippets"
+wait 900
+window-focus off
+wait 750
+shot picker
+# expect-layout div#pk-global:review.pk-row

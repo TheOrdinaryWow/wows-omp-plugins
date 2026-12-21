@@ -17,6 +17,7 @@
     "check-catalog": "bun run src/check-catalog.ts",
     "banners": "bun run src/render-banners.ts",
     "dev:plugins": "bun run src/dev-marketplace.ts",
+    "tern:shot": "bun run src/tern-shot.ts",
     "test": "bun test --parallel --max-concurrency=4 --timeout=10000"
   },
   "devDependencies": {
