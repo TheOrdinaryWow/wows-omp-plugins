@@ -21,9 +21,12 @@ and the directory layout are the only coupling between them.
 ```
 .omp-plugin/marketplace.json   the catalog — source of truth for what ships
 plugins/<name>/                one plugin, copied verbatim to the user's machine
+tern/                          the Tern companion, OMP Workflows (Luau), installed on the Tern host
 src/                           repo tooling and tests; never shipped to users
 REFERENCE*.md                  plugin-state snapshot envelope shared by plugins
 ```
+
+`tern/` holds the Tern companion, OMP Workflows: Luau packages that Tern installs on the host with `tern plugin install`, not through the OMP marketplace. `bun run check:luau` and the CI Luau job check them.
 
 ## Commands
 
@@ -36,6 +39,7 @@ REFERENCE*.md                  plugin-state snapshot envelope shared by plugins
 | Verify catalog matches `plugins/` | `bun run check-catalog` |
 | Run tests                     | `bun run test`         |
 | Capture a plugin in Tern      | `bun run tern:shot <plugin>` |
+| Check the Tern Luau companion | `bun run check:luau` |
 
 ## CI and releases
 
@@ -49,6 +53,7 @@ REFERENCE*.md                  plugin-state snapshot envelope shared by plugins
   no test reads those files. Lint still runs on them, because Biome checks the
   banner HTML and CSS. If a test starts reading one, narrow the filter in the
   `scope` job.
+- The `Luau format and types` job in `ci.yml` runs `bun run check:luau` on `tern/`. It runs whenever a change touches `tern/`, `ci.yml` or the root `package.json`, regardless of the test rule above.
 - The `Types and tests` job in `ci.yml` runs on boat (`runs-on: boat`, 4 vCPU,
   8 GB) when the workflow actor, triggering actor, and PR author (if any) are
   the repository owner. The boat CI GitHub App is installed on the owner's
@@ -63,10 +68,7 @@ REFERENCE*.md                  plugin-state snapshot envelope shared by plugins
   `package.json`, `.omp-plugin/plugin.json`, its catalog entry, and its
   `CHANGELOG.md` together, so never bump versions by hand. Merging the PR tags
   `<name>@<version>` and publishes a GitHub Release.
-- The release PR is pushed with `GITHUB_TOKEN`, which triggers no workflows, so
-  `release.yml` calls `ci.yml` on the PR branch itself, running lint and the
-  catalog check only. Before merging, check that run and the `main` CI run for
-  the commit the release PR was cut from; the PR shows no status checks.
+- The release PR is pushed with `GITHUB_TOKEN`, which triggers no workflows, so `release.yml` calls `ci.yml` on the PR branch itself. That run does lint and the catalog check, plus the Luau job when the release branch changed `tern/`, `ci.yml` or the root `package.json` since the commit that triggered release-please. Before merging, check that run and the `main` CI run for the commit the release PR was cut from; the PR shows no status checks.
 - Plugin JSON manifests and `.release-please-manifest.json` are formatted with
   expanded arrays (`biome.json` override) because release-please rewrites them
   that way.
@@ -367,81 +369,25 @@ consequence; option descriptions render muted with inline markdown.
 
 ## Building views with pi-tui
 
-Since omp 19.2.0, `@oh-my-pi/pi-tui` is a reactive tree of Tern Surface
-Protocol nodes: one tree is painted as rows by the terminal and drawn natively
-by Tern. The old component library (`Component`, `render()`, `describe()`,
-`nativeOverlay`, `handleNativeEvent`, `chrome`, `native/*`) is gone. The host's
-guide is `omp://extensions.md` ("Rendering extension points", "Migrating from
-pi-tui"); the kinds and their props are `TspProps` in `@oh-my-pi/pi-wire`
-`src/tsp.ts`. Tern's own documentation is at
-<https://docs.stencil.so/tern/index.html>. Verified by hand on omp 19.2.0 and
-Tern 0.9.31:
+Since omp 19.2.0, `@oh-my-pi/pi-tui` is a reactive tree of Tern Surface Protocol nodes: one tree is painted as rows by the terminal and drawn natively by Tern. The old component library (`Component`, `render()`, `describe()`, `nativeOverlay`, `handleNativeEvent`, `chrome`, `native/*`) is gone, though the legacy result and message shims still accept older row objects. The host's guide is `omp://extensions.md` ("Rendering extension points", "Migrating from pi-tui"); the kinds and their props are `TspProps` in `@oh-my-pi/pi-wire` `src/tsp.ts`.
 
-- No JSX in plugin code. The extension loader does not rewrite the runtime
-  import that `@jsxImportSource @oh-my-pi/pi-tui` compiles to: compiled omp
-  refuses to load the plugin ("Cannot find package '@oh-my-pi/pi-tui'") and
-  npm omp builds nodes from a second pi-tui copy that the host does not
-  recognise. Plugins build nodes with `h()`, `span()` and `kv()` from their own
-  `src/tsp.ts`, byte-identical in every plugin (copy
-  `plugins/roadmap/src/tsp.ts`).
-- Every runtime import of a host module must be in the host's bundled module
-  map: the keys matching `"(@oh-my-pi/[^"]+)":[A-Za-z_$][\w$]*[,}]` in
-  `node_modules/@oh-my-pi/pi-coding-agent/dist/cli.js` (compiled omp ships the
-  same keys). Outside it, npm omp loads a second copy from disk and compiled
-  omp fails. `import type` is exempt.
-  Plugins never import host views, painters or widgets (`pi-coding-agent/ui/*`,
-  the view components under `modes/view-model/*`, `pi-tui/term/*`) or reuse
-  host roles such as `omp.form.field`: host style modules restyle those once
-  they load. Bundled non-UI helpers are fine, such as `maskNonProse` from
-  `modes/view-model/prompt/markdown-prose`, which snippets shares with the
-  composer.
-- A console is `ctx.ui.custom(factory, { overlay: true, fullscreen? })`
-  returning one root node. Keys reach its `onKey` as `key.id` (`up`,
-  `pageDown`, `shift+a`); clicks reach `onSelect`, `onActivate` and
-  `onAction`, which run the same code as the matching keys. When
-  `nativeRendering()` is true at factory time the root is an `overlay`
-  (`size: "lg"`, `modal`, `head`, role `omp.overlay.<plugin>.<view>`), which
-  Tern draws as a glass sheet; otherwise it is the screen itself, which the
-  host mounts without a frame. Without `overlay` the view replaces the
-  composer, as the snippets console does.
-- A `picker` root is the exception: Tern draws a picker only as its own sheet
-  and shows an empty one when it sits inside an `overlay`. The snippets
-  console, `/atlas` and the `/switch-until` model picker return the bare
-  `picker` and mount it without `overlay` in Tern, as the host's model picker
-  does.
-- Terminal painters do not scroll: a `list` `max` cuts the tail and `reveal`
-  is ignored, so terminal views window their lists around the selection and
-  page long bodies themselves. Tern scrolls a `list` with `max`, honours
-  `reveal`, and takes a `scroll` request on the list's content.
-- A `size: "lg"` sheet is as tall as its content, so a console whose views
-  differ in length changes size and pushes its actions off-screen. The
-  consoles give their root `col` equal `min.h`/`max.h` of
-  `max(16, ui.size().rows - 8)` lines, let only the pane row grow
-  (`grow: 1, shrink: 1, basis: 0, min: { h: 0 }`) and scroll each pane in a
-  `list` with a `max`.
-- A list `item` is one line: label, then a dim inline `detail` that truncates
-  in a 32ch sidebar. Put status in tone and icon, extra facts in the `title`
-  tooltip, and file names before their directories.
-- Tool render hooks return nodes. The terminal draws no head for an extension
-  tool's card, while Tern draws its generic head (label and arguments), so the
-  hooks draw their own head line only while `nativeRendering()` is false and
-  in Tern keep just the facts that generic head lacks. The host calls the
-  hooks inside a reactive computation, so a card redraws when Tern attaches.
-  An extension tool that overrides a built-in by name and has hooks keeps the
-  built-in's view in Tern when its hooks return `undefined` there, as
-  omp-herdr-dag's `todo` does.
-- Tests paint with `renderBlock` (`@oh-my-pi/pi-tui/term/render`), read the
-  native tree with `describeTree` (`testing/corpus`) and drive keys with
-  `createTestTerminal` (`testing/terminal`).
-- With `tern` and `omp` on PATH, run `bun run tern:shot snippets` to capture the
-  working-tree plugin in an isolated desktop and 390×844 touch session. The
-  harness loads scripts from `tern-scenarios/<plugin>/` and writes PNGs and layout
-  JSON to `.tern-shots/`. For asynchronously updated native views, use
-  `settle SELECTOR` after input to wait for the visible expected state, then
-  `shot NAME`. To submit a bare slash command whose autocomplete is open,
-  use `type "/roadmap"`, `settle .sf-item.sel`, `key Escape`, and `key Enter`.
-  See `bun run tern:shot --help` for device selection and fixtures. Scenarios
-  that require a model reply are out of scope.
+Tern's documentation is at <https://docs.stencil.so/tern/index.html>. Its source is at <https://github.com/stencil-hq/tern>: `docs/src` holds the element reference and `app/tern-surface` holds the renderer. Re-verified against Tern 1.0.1 and omp 19.8.6 by reading source; visual behavior still needs a `tern:shot` capture.
+
+- JSX is a repo convention, not a loader requirement. Plugins build nodes with `h()`, `span()` and `kv()` from their own `src/tsp.ts`, byte-identical in every plugin (copy `plugins/roadmap/src/tsp.ts`). omp 19.6.0 rewrites bundled JSX pragmas before transpiling (checked in source, not load-tested here), so the helpers stay for consistency.
+- Every runtime import of a host module must be in the host's bundled module map: the keys matching `"(@oh-my-pi/[^"]+)":[A-Za-z_$][\w$]*[,}]` in `node_modules/@oh-my-pi/pi-coding-agent/dist/cli.js` (compiled omp ships the same keys). Outside it, npm omp loads a second copy from disk and compiled omp fails. `import type` is exempt. General bundled helpers are fine, such as `renderBlock` in tests or `maskNonProse` from `modes/view-model/prompt/markdown-prose`, which snippets shares with the composer. What plugins avoid is coupling to host-owned UI: host views, widgets and private painters (`pi-coding-agent/ui/*`, the view components under `modes/view-model/*`) and host roles such as `omp.form.field`, which host style modules restyle. Plugins name their own roles, such as `omp.overlay.<plugin>.<view>`.
+- A console is `ctx.ui.custom(factory, { overlay: true, fullscreen? })` returning one root node. Keys reach its `onKey` as `key.id` (`up`, `pageDown`, `shift+a`) through the focused host path. Clicks and taps reach `onSelect`, `onActivate` and `onAction`, and what a pointer does differs by kind and device, so each pointer handler must call the path it means: selection, or a committing or destructive action. When `nativeRendering()` is true at factory time the root is an `overlay` (`size: "lg"`, `modal`, `head`, role `omp.overlay.<plugin>.<view>`), which Tern draws as a glass sheet; otherwise it is the screen itself, which the host mounts without a frame. Without `overlay` the view replaces the composer, as the snippets console does.
+- Owner decision: in native Tern, pointer activation of a picker row (a click on desktop, a tap on a phone) only selects the row and shows its detail. Committing needs the labeled primary button; Enter still commits from the keyboard.
+- A `picker` root is the exception: Tern draws a picker as its own sheet and expects it directly under `layer`. Nested inside an `overlay` it is an unsupported shape (verified in source), so the bare `picker` is mounted without `overlay` in Tern, as the host's model picker is. The snippets console, `/atlas` and the `/switch-until` model picker do this. A `size: "screen"` picker takes a separate host path.
+- Terminal painters do not scroll: a `list` `max` cuts the tail and `reveal` is ignored, so terminal views window their lists around the selection and page long bodies themselves. Tern scrolls a `list` with `max`, honors `reveal`, and follows a changed `selected` on its own. For key-driven scrolling, target a rendered descendant of the list or its native scroller slot; the list's outer node can resolve to a different ancestor. Use a nonce for repeated requests, and leave native wheel and touch scrolling on.
+- A `size: "lg"` sheet is as tall as its content, so a desktop two-pane console whose views differ in length changes size and pushes its actions off-screen. The shared helper below caps the pane row at `54vh` and lets each pane scroll inside its own `list` or body, which keeps the actions in place. Phone sheets use detents and fill the sheet with flex, so do not copy the desktop cap there.
+- `src/tern-layout.ts` is the narrow-console helper. Its copies in `adr`, `find-console`, `omo-prometheus` and `roadmap` are byte-identical and must stay so, because plugins cannot share code (see "The constraint that governs everything"). It gives every console one layout: a wide split, a narrow list then detail with a Back control, docked actions, and an `@container` query installed with `installNativeStylesheet`. Call `createTernLayout(prefix)` with the plugin's prefix. Program stylesheets are process-wide, so every class and container name carries that prefix.
+- A list `item` is one line: label, then a dim inline `detail` that truncates in a 32ch sidebar. Put status in tone and icon, extra facts in the `title` tooltip, and file names before their directories. The detail is the first thing to disappear in a narrow pane, so text needed to act never goes only in a tooltip.
+- Tool render hooks return nodes. The terminal draws no head for an extension tool's card, while Tern draws the base head (the generic label and arguments, or a registered presenter). The hooks draw their own head only while `nativeRendering()` is false, and in Tern keep just the facts that head lacks. The host calls the hooks inside a reactive computation, so a card redraws when Tern attaches. An extension tool that overrides a built-in by name and has hooks keeps the built-in's view in Tern when its hooks return `undefined` there, as omp-herdr-dag's `todo` does.
+- `registerLinkScheme` links (such as `adr:` and `audit:`) work only in the plain terminal TUI. Native clicks need a button or a row action instead; the gap sits upstream in Tern.
+- Tern's `actions.hold` fires only in the `main` region: the generic hold listener is installed there and stops walking once it reaches it. Panel pickers implement their own long press, so do not rely on hold in `dock` or `layer` content.
+- Tests paint with `renderBlock` (`@oh-my-pi/pi-tui/term/render`), read the native tree with `describeTree` (`testing/corpus`) and drive keys with `createTestTerminal` (`testing/terminal`). They check terminal rows and the input tree, not what Tern draws.
+- With `tern` and `omp` on PATH, `bun run tern:shot <plugin>` captures the working tree in an isolated desktop and a 390×844 touch session (both devices by default; `--device` selects one). Scenarios are scripts in `tern-scenarios/<plugin>/`; PNGs and layout JSON go to `.tern-shots/`. Without `--omp`, the first omp on PATH outside `node_modules/.bin` is used, because the package-local npm build cannot load plugins that import `@oh-my-pi/pi-natives` (adr, roadmap, find-console). Custom views mount asynchronously, so a `shot` taken right after input can show the old state: follow the input with `settle SELECTOR` on the expected new state, then `shot NAME`. A `# expect-layout PATH` comment after a `shot` requires a visible element whose layout path contains PATH. To submit a bare slash command whose autocomplete is open, use `type "/roadmap"`, `settle .sf-item.sel`, `key Escape`, and `key Enter`. Scenarios that need a model reply are out of scope. `--keep` retains the scratch files; `bun run tern:shot --help` lists fixtures.
+- The plugin-state snapshot has an optional `tern.pane` field, set when `TERN_PANE` is non-empty, that ties a session to its Tern pane. Readers must accept snapshots without it (see `REFERENCE.md`).
 
 On macOS `TMPDIR` is under the `/var` symlink, so Atlas refuses the temporary
 session directories in `src/omo-prometheus-execution.test.ts`; run the suite
