@@ -1,7 +1,7 @@
 submit "/todo import TODO.md"
 plugins expect "Imported 3 phase(s), 5 task(s)"
 submit "/dag summary"
-plugins expect "Parse inputs"
+plugins expect "Build the parser"
 submit "/dag-fixture"
 submit "/dag"
 plugins expect "demo/parser-model · 62%"
