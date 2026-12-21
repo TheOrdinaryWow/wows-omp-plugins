@@ -131,4 +131,7 @@ jobs:
         if: matrix.omp != 'locked'
         run: bun add --dev "@oh-my-pi/pi-coding-agent@${{ matrix.omp }}"
       - run: bun run check-types
-      - run: bun run test
+      - name: Run tests with bounded parallelism
+        run: |
+          bun run test --parallel=2 --max-concurrency=2 --shard=1/2
+          bun run test --parallel=2 --max-concurrency=2 --shard=2/2
