@@ -1,0 +1,7 @@
+type "/roadmap stage S01"
+wait 400
+click "[data-role='omp.composer.send']"
+plugins expect "Roadmap"
+wait 700
+shot receipt
+# expect-layout div.sf-card-body>button.sf.sf-button

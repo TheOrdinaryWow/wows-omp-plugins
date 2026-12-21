@@ -1,0 +1,6 @@
+type "/roadmap retarget S01 2030-06-15"
+wait 400
+click "[data-role='omp.composer.send']"
+wait 900
+shot preview
+# expect-layout roadmap-console-layout

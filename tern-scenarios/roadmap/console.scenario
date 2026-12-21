@@ -1,14 +1,6 @@
-run "/roadmap"
-wait 500
+type "/roadmap"
+wait 400
+click "[data-role='omp.composer.send']"
+wait 900
 shot console
 # expect-layout roadmap-console-layout
-key Escape
-run "/roadmap retarget S01 2030-06-15"
-wait 500
-shot preview
-# expect-layout roadmap-console-layout
-key Escape
-run "/roadmap stage S01"
-wait 500
-shot receipt
-# expect-layout open-roadmap

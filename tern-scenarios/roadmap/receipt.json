@@ -1,0 +1,5 @@
+{
+  "fixtures": "console",
+  "plugins": ["adr"],
+  "readyText": "omp"
+}

@@ -1,5 +1,3 @@
-run "/roadmap"
-wait 500
 shot list-page
 # expect-layout roadmap-console-layout-list
 click ".roadmap-console-layout-list .sf-item:nth-child(2)"

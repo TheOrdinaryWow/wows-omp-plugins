@@ -39,6 +39,13 @@ export function createTernLayout(prefix: string) {
   .${panes}:not(.${selected}) > .${detail}, .${panes}.${selected} > .${list},
   .${actions}:not(.${selected}) > .${detailActions} { display: none; }
   .${back} { display: flex; align-self: flex-start; }
+  .${actions} { flex: none; margin-top: auto; }
+}
+.sf-overlay.ph:is(.ph-lg, .ph-up) .sf-ov-body > :has(.${root}),
+.sf-overlay.ph:is(.ph-lg, .ph-up) .sf-ov-body > :has(.${root}) > :has(> .${root}),
+.sf-overlay.ph:is(.ph-lg, .ph-up) .${root} {
+  flex: 1;
+  min-height: 0;
 }
 `,
   );
