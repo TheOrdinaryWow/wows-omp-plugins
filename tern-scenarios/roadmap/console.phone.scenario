@@ -1,10 +1,17 @@
 shot list-page
 # expect-layout roadmap-console-layout-list
+# expect-layout 44x44 roadmap-console-layout-actions>div.sf.sf-menu.sf-menu-anchor>button.sf-menu-trigger
+# expect-layout 44x44 div.sf.sf-input.empty
+# expect-layout 44x44 button.kit-tab.sf-tab.on
+# expect-layout 44x44 .sf-list-slot>div.sf.sf-item.sf-holds
+# expect-layout 58x44 .sf-ov-end>button.sf.sf-button
 settle .roadmap-console-layout-list .sf-item:nth-child(2)
 click ".roadmap-console-layout-list .sf-item:nth-child(2)"
 settle .roadmap-console-layout-panes.roadmap-console-layout-show-detail .roadmap-console-layout-back button
 shot detail-page
-# expect-layout roadmap-console-layout-back
+# expect-layout 44x44 roadmap-console-layout-back>button.sf.sf-button
+# expect-layout 44x44 roadmap-console-layout-detail-actions>button.sf.sf-button.accent
+# expect-layout 44x44 roadmap-console-layout-detail-actions>div.sf.sf-menu.sf-menu-anchor>button.sf-menu-trigger
 click ".roadmap-console-layout-back button"
 settle .roadmap-console-layout-panes:not(.roadmap-console-layout-show-detail) .sf-item.sel
 shot back-to-list

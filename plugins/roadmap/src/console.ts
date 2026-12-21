@@ -2,6 +2,7 @@ import { relative } from "node:path";
 
 import type { ExtensionUiHost } from "@oh-my-pi/pi-coding-agent";
 import { type KeyEvent, nativeRendering, signal, type UiNode } from "@oh-my-pi/pi-tui";
+import { installNativeStylesheet } from "@oh-my-pi/pi-tui/native/stylesheets";
 import { renderBlock } from "@oh-my-pi/pi-tui/term/render";
 import { truncate, visibleWidth, wrap } from "@oh-my-pi/pi-tui/text/width";
 import type { Theme } from "@oh-my-pi/pi-tui/theme/contract";
@@ -73,6 +74,15 @@ const SECTIONS: readonly ConsoleSection[] = ["stages", "rounds", "todos"];
 const SECTION_LABELS: Readonly<Record<ConsoleSection, string>> = { stages: "Stages", rounds: "Rounds", todos: "Open TODOs" };
 
 const ternLayout = createTernLayout("roadmap");
+installNativeStylesheet(
+  "roadmap-console-header",
+  `
+.sf-overlay.ph:is([data-role="omp.overlay.roadmap.console"], [data-role="omp.overlay.roadmap.preview"]) .sf-ov-end > .sf-button {
+  min-width: 58px;
+  min-height: var(--tp-ctl, 44px);
+}
+`,
+);
 const FILL = { grow: 1, shrink: 1, basis: 0, min: { h: 0 } } as const;
 const SCROLLER = { ...FILL, max: { lines: 10_000 } } as const;
 
@@ -233,6 +243,7 @@ abstract class SplitPane {
   /** Tern's forwarded detail scrolling. */
   #scroll: { by: "page-up" | "page-down"; n: number } | undefined;
   protected showDetail = false;
+  protected searchKey: KeyEvent | undefined;
 
   constructor(readonly theme: Theme) {}
 
@@ -323,11 +334,15 @@ abstract class SplitPane {
 
   /** A key on the screen; any used key clears the last message first. */
   input(key: KeyEvent, native = false): boolean {
+    const inSearch = key === this.searchKey;
+    this.searchKey = undefined;
+    if (inSearch && !["escape", "tab", "shift+tab", "up", "down", "pageUp", "pageDown", "enter"].includes(key.id)) return false;
     if (key.kind === "release") return false;
     const previous = this.message;
     this.message = undefined;
     let used = true;
-    if (key.id === "up") this.select(this.selected - 1, native);
+    if (native && this.showDetail && (key.id === "left" || key.id === "backspace")) this.showDetail = false;
+    else if (key.id === "up") this.select(this.selected - 1, native);
     else if (key.id === "down") this.select(this.selected + 1, native);
     else if (key.id === "home") this.select(0, native);
     else if (key.id === "end") this.select(this.count() - 1, native);
@@ -371,11 +386,12 @@ abstract class SplitPane {
   /** The screen: a terminal view filling `host.size()`, or with `native` the Tern sheet around the same panes. */
   view(host: ConsoleHost, native = nativeRendering()): UiNode {
     if (native) this.select(this.selected, true);
+    const search = native ? this.nativeSearch() : undefined;
     const close = this.closeCommand();
     const screen = h(
       "col",
       {
-        onKey: (key) => this.input(key, native),
+        ...(!native ? { onKey: (key: KeyEvent) => this.input(key) } : {}),
         onSelect: (item, event) => this.pick(event.key, item, false, native),
         onActivate: (item, event) => this.pick(event.key, item, true, native),
         onAction: (act, event) => this.act(act, native ? event.key : undefined),
@@ -383,7 +399,7 @@ abstract class SplitPane {
       },
       () => {
         this.revision();
-        return native ? this.#native() : this.#terminal(host);
+        return native ? this.#native(search) : this.#terminal(host);
       },
     );
     if (!native) return screen;
@@ -394,6 +410,7 @@ abstract class SplitPane {
         size: "lg",
         anchor: "center",
         modal: true,
+        onKey: (key) => this.input(key, true),
         head: () => {
           this.revision();
           return this.title();
@@ -403,14 +420,15 @@ abstract class SplitPane {
           return this.nativeMeta();
         },
       },
-      screen,
       h("button", {
         key: "end",
         icon: "x",
         title: close.act === "cancel" ? "Cancel" : "Close",
+        aria: close.act === "cancel" ? "Cancel" : "Close",
         variant: "quiet",
         onAction: () => this.dismiss(),
       }),
+      screen,
     );
   }
 
@@ -511,7 +529,7 @@ abstract class SplitPane {
     ].filter((node): node is UiNode => node !== undefined);
   }
 
-  #native(): UiNode[] {
+  #native(search: UiNode | undefined): UiNode[] {
     const [from, to] = this.nativeListRange();
     const detail = this.detail();
     const content = h(
@@ -521,7 +539,7 @@ abstract class SplitPane {
       detail.groups,
     );
     const layout = ternLayout({
-      list: [this.nativeSearch(), this.#items(true, from, to)],
+      list: [search, this.#items(true, from, to)],
       detail: h("list", { key: "body", ...SCROLLER }, content),
       showDetail: this.showDetail,
       onBack: () => {
@@ -837,14 +855,16 @@ export class RoadmapConsole extends SplitPane {
     O: "order",
   };
 
-  protected handleKey(key: KeyEvent): boolean {
+  protected handleKey(key: KeyEvent, native = false): boolean {
     const shortcut = /^shift\+([a-z])$/.exec(key.id)?.[1]?.toUpperCase();
     if (key.id === "escape") this.#escape();
     else if (key.id === "tab" || key.id === "shift+tab") {
       const step = key.id === "tab" ? 1 : SECTIONS.length - 1;
       this.#switchTo(SECTIONS[(SECTIONS.indexOf(this.#section) + step) % SECTIONS.length] as ConsoleSection);
-    } else if (key.id === "enter") this.#primary();
-    else if (shortcut && RoadmapConsole.#SHORTCUTS[shortcut]) this.handleAction(RoadmapConsole.#SHORTCUTS[shortcut] as string);
+    } else if (key.id === "enter") {
+      if (native && !this.showDetail && this.#current()) this.showDetail = true;
+      else this.#primary();
+    } else if (shortcut && RoadmapConsole.#SHORTCUTS[shortcut]) this.handleAction(RoadmapConsole.#SHORTCUTS[shortcut] as string);
     else if (key.id === "backspace") {
       if (!this.#query) return true;
       this.#search([...this.#query].slice(0, -1).join(""));
@@ -965,11 +985,22 @@ export class RoadmapConsole extends SplitPane {
   }
 
   protected override nativeSearch(): UiNode {
+    const label = () => {
+      this.revision();
+      return `Search ${this.#section === "todos" ? "TODOs" : this.#section}`;
+    };
     return h("input", {
       key: "search",
-      text: this.#query,
-      cursor: this.#cursor,
-      placeholder: `Search ${this.#section === "todos" ? "TODOs" : this.#section}`,
+      text: () => {
+        this.revision();
+        return this.#query;
+      },
+      cursor: () => {
+        this.revision();
+        return this.#cursor;
+      },
+      placeholder: label,
+      aria: label,
       onEdit: ({ from, to, text, cursor, len }) => {
         if (len !== this.#query.length) return;
         const query = this.#query.slice(0, from) + text.replace(/\s/g, " ") + this.#query.slice(to);
@@ -977,7 +1008,11 @@ export class RoadmapConsole extends SplitPane {
         this.changed();
       },
       onKey: (key) => {
-        if (key.id !== "enter" || !this.#current()) return false;
+        if (key.kind === "release") return false;
+        if (key.id !== "enter" || !this.#current()) {
+          this.searchKey = key;
+          return false;
+        }
         this.showDetail = true;
         this.changed();
         return true;

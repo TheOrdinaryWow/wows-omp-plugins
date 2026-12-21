@@ -2,3 +2,22 @@ submit "/roadmap"
 settle .roadmap-console-layout
 shot console
 # expect-layout roadmap-console-layout
+click ".roadmap-console-layout-list .sf-input"
+settle .roadmap-console-layout-list .sf-input.focused
+type "Chekout"
+settle .roadmap-console-layout-list .sf-list-empty
+key Home
+key Right
+key Right
+key Right
+type "C"
+settle .roadmap-console-layout-list .sf-item.sel
+settle-gone .roadmap-console-layout-list .sf-item + .sf-item
+shot caret-search
+# expect-layout div.sf.sf-input.focused
+key Backspace
+settle .roadmap-console-layout-list .sf-list-empty
+click ".sf-ov-end button"
+settle-gone .roadmap-console-layout
+submit "/roadmap"
+settle .roadmap-console-layout-list .sf-item + .sf-item

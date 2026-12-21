@@ -1,7 +1,8 @@
 import { afterEach, expect, test } from "bun:test";
 
-import { createRoot, signal, type UiEvent, type UiNode } from "@oh-my-pi/pi-tui";
-import { bubbleEvent, keypathOf } from "@oh-my-pi/pi-tui/dispatch";
+import { createRoot, createSurface, signal, type UiEvent, type UiNode } from "@oh-my-pi/pi-tui";
+import { bubbleEvent, bubbleKey, keypathOf } from "@oh-my-pi/pi-tui/dispatch";
+import { NativeBackend } from "@oh-my-pi/pi-tui/native/backend";
 import { staticEnvironment } from "@oh-my-pi/pi-tui/term/paint";
 import { describeTree } from "@oh-my-pi/pi-tui/testing/corpus";
 import { loadThemeSync } from "@oh-my-pi/pi-tui/theme/loader";
@@ -114,8 +115,7 @@ function sheet(make: () => { view(host: { size(): { columns: number; rows: numbe
     press: (key: string) => deliver(key, (keypath) => ({ type: "action", key: keypath, act: "click", mods: [] })),
     edit: (text: string) =>
       deliver("search", (keypath) => ({ type: "edit", key: keypath, from: 0, to: 0, len: 0, text, cursor: text.length })),
-    key: (id: string, text?: string) =>
-      root.children()[0]?.handlers.onKey?.({ id, kind: "press", raw: text ?? "", ...(text ? { text } : {}) }),
+    key: (id: string, text?: string) => bubbleKey(pathTo(root, "end"), { id, kind: "press", raw: text ?? "", ...(text ? { text } : {}) }),
   };
 }
 
@@ -293,6 +293,61 @@ test("a native input edit searches and the title Close dismisses even with a que
   expect(selectedLabel(describe())).toMatch(/S07/);
   press("end");
   expect(choices).toEqual([undefined]);
+});
+
+test("focused native search edits uppercase text at the caret without invoking Check", () => {
+  const view = mount();
+  const surface = createSurface(() => ({ layer: view.root }));
+  const backend = new NativeBackend({ surface });
+  disposers.push(
+    () => backend.dispose(),
+    () => surface.dispose(),
+  );
+  const send = (id: string, text?: string) =>
+    backend.dispatch({ type: "key", key: { id, kind: "press", raw: text ?? "", ...(text ? { text } : {}) } });
+  const query = () => props(byKey(view.describe(), "search")).text;
+  const search = pathTo(view.root, "search").at(-1);
+  if (!search) throw new Error("missing search field");
+  surface.focus(search);
+
+  for (const char of "Chekout") send(char === "C" ? "shift+c" : char, char);
+  expect(query()).toBe("Chekout");
+  expect(items(view.describe())).toHaveLength(0);
+
+  send("home");
+  for (let i = 0; i < 3; i++) send("right");
+  send("shift+c", "C");
+  expect(query()).toBe("CheCkout");
+  expect(selectedLabel(view.describe())).toContain("Checkout");
+  send("backspace");
+  expect(query()).toBe("Chekout");
+  expect(items(view.describe())).toHaveLength(0);
+  expect(view.choices).toEqual([]);
+
+  const close = pathTo(view.root, "end").at(-1);
+  if (!close) throw new Error("missing Close button");
+  surface.focus(close);
+  send("shift+c", "C");
+  expect(view.choices).toMatchObject([{ action: "check", view: { query: "Chekout" } }]);
+});
+
+test("native Escape clears search then closes from detail, and Left and Backspace return to the list", () => {
+  const view = mount(undefined, { view: { section: "stages", query: "s07" } });
+  const paneClass = () => props(byKey(view.describe(), "panes")).class;
+  for (const back of ["left", "backspace"]) {
+    view.key("enter");
+    expect(paneClass()).toMatch(/show-detail/);
+    view.key(back);
+    expect(paneClass()).not.toMatch(/show-detail/);
+    expect(selectedLabel(view.describe())).toMatch(/S07/);
+  }
+  view.key("enter");
+  view.key("escape");
+  expect(paneClass()).toMatch(/show-detail/);
+  expect(props(byKey(view.describe(), "search")).text).toBe("");
+  expect(view.choices).toEqual([]);
+  view.key("escape");
+  expect(view.choices).toEqual([undefined]);
 });
 
 test("console PgDn forwards a page scroll to the detail's scroller", () => {

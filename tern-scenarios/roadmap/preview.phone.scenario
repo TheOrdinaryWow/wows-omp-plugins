@@ -3,7 +3,9 @@ run ""
 settle .roadmap-console-layout-back button
 settle-file-line ["docs/roadmap/01-launch/stages/01-checkout.md", "target: null"]
 shot preview-detail
-# expect-layout roadmap-console-layout-back
+# expect-layout 44x44 roadmap-console-layout-back>button.sf.sf-button
+# expect-layout 44x44 roadmap-console-layout-actions.roadmap-console-layout-show-detail>button.sf.sf-button.accent
+# expect-layout 58x44 .sf-ov-end>button.sf.sf-button
 click ".roadmap-console-layout-back button"
 settle .roadmap-console-layout-list .sf-item
 shot preview-back
