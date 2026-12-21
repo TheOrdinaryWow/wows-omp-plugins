@@ -1,8 +1,8 @@
-touch tap 1 100 663
+tap .pk-row[data-v='openai/fixture-review']
 settle .pk-row.sel[data-v='openai/fixture-review']
 shot row-selected
 # expect-layout div#pk-openai/fixture-review.pk-row
-touch tap 1 325 778
+tap button.pk-btn.primary
 settle .sf-input.focused
 shot goal
 # expect-layout div.sf.sf-input

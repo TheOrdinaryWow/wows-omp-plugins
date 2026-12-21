@@ -65,7 +65,7 @@ export async function runSettledScenario(
   async function control(line: string): Promise<string> {
     return run([tern, "ctl", "--control", socket, line], context);
   }
-  async function tree(selector: string): Promise<{ count?: number; nodes?: { text?: string }[] }> {
+  async function tree(selector: string): Promise<{ count?: number; nodes?: { text?: string; rect?: [number, number, number, number] }[] }> {
     return JSON.parse(await control(`tree ${selector}`));
   }
   async function until(condition: () => Promise<boolean>, description: string): Promise<void> {
@@ -115,6 +115,12 @@ export async function runSettledScenario(
         await control(`type ${JSON.stringify(command)}`);
         await until(async () => (await tree(focused)).nodes?.[0]?.text === command, "OMP command draft");
         await control("a11y click \"[data-role='omp.composer.send']\"");
+      } else if (line.startsWith("tap ")) {
+        const selector = line.slice(4);
+        const rect = (await tree(selector)).nodes?.[0]?.rect;
+        if (!rect) throw new Error(`No visible tap target: ${selector}`);
+        const [x, y, width, height] = rect;
+        await control(`touch tap 1 ${x + width / 2} ${y + height / 2}`);
       } else if (line === "settle") {
         await control("shot __tern-settle");
       } else {

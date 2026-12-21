@@ -1,9 +1,9 @@
-touch tap 1 96 264
+tap .pk-row[data-v='global:standup']
 settle .pk-row.sel[data-v='global:standup']
 shot row-selected
 # expect-layout div#pk-global:standup.pk-row
 # expect-layout div.pk-pv-slot
-touch tap 1 340 778
+tap button.pk-btn.primary
 settle-gone .pk-row
 settle .sf-editor:not(.empty)
 shot inserted
