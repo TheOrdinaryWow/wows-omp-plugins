@@ -42,7 +42,7 @@ omp plugin install omo-prometheus@wows-omp-plugins
 
 插件默认安装到当前用户。加上 `--scope project` 则只安装到当前项目。
 
-安装后运行 `/reload-plugins` 可以加载新的技能和斜杠命令。新的工具、钩子和扩展要重启会话才会生效。
+安装后开一个新会话来加载插件。
 
 ## 更新
 

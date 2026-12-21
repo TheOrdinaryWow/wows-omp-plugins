@@ -42,7 +42,7 @@ Inside an OMP session, `/marketplace add`, `/marketplace discover` and `/marketp
 
 Plugins install for your user. Add `--scope project` to install one only for the current project.
 
-After installing, `/reload-plugins` loads new skills and slash commands. New tools, hooks and extensions need a session restart.
+Start a new session after installing to load the plugin.
 
 ## Update
 
