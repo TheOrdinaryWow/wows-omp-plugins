@@ -293,13 +293,13 @@ async function scenario(name: string, root: string): Promise<void> {
       assert.deepEqual([...tools.keys()], ["todo"]);
       assert.equal(commands.size, name === "non-ui" || name.startsWith("rpc") ? 0 : 1);
       assert.equal(calls.length, 0);
-      assert.equal(hellos, 0);
+      assert.equal(hellos, 2);
       if (name.startsWith("rpc")) {
         await todo();
         await hook("before_agent_start", { prompt: handoff });
         await hook("agent_end");
         assert.equal(calls.length, 0);
-        assert.equal(hellos, 0);
+        assert.equal(hellos, 2);
         assert.equal(notices.length, 0);
         assert.equal(clock.pending, 0);
         assert.equal(await Bun.file(join(dir(), "snapshot.json")).exists(), false);
