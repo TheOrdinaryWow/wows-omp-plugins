@@ -2,6 +2,10 @@ key Shift+n
 settle .sf-overlay .sf-input[aria-label='Key']
 tap .sf-overlay .sf-editor[aria-label='Body']
 settle #panel.ph-typing .sf-overlay .sf-editor.focused
+tap .sf-overlay .sf-tabs.seg > .sf-tab:not(.on)
+settle .sf-overlay .sf-editor.focused.readonly
+tap .sf-overlay .sf-editor[aria-label='Body']
+settle #panel.ph-typing .sf-overlay .sf-editor.focused:not(.readonly)
 home-indicator 0
 resize 390 540
 settle .sf-overlay .sf-editor.focused

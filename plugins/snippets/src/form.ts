@@ -286,7 +286,13 @@ export class SnippetForm {
       text: () => this.#text[id]().text,
       cursor: () => this.#text[id]().cursor,
       ...(this.env.native
-        ? { readonly: () => this.#nativeField() === id && !focused() }
+        ? {
+            readonly: () => this.#nativeField() === id && !focused(),
+            actions: () => (this.#nativeField() === id && !focused() ? { click: "focus-field" } : undefined),
+            onAction: (act: string) => {
+              if (act === "focus-field") this.#focusField(id);
+            },
+          }
         : { prompt: (): TspSpan[] => [span(focused() ? "› " : "  ", "accent")] }),
       term: () => (focused() ? undefined : { caret: "none", caretEnd: "none" }),
       onEdit: (edit: TextEdit) => this.edit(id, edit),
