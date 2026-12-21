@@ -69,7 +69,7 @@ OmO's original description: [Dependency graphs: mass-ulw](https://github.com/cod
 
 `/ulw-loop <objective>` starts a loop that keeps going across turns until the objective's criteria are met. It runs as an OMP goal, so OMP handles continuing, budgets and pausing, while the plugin keeps track of subgoals, criteria, attempts and evidence.
 
-- `/ulw-loop` or `/ulw-loop status` shows where it stands.
+- `/ulw-loop` or `/ulw-loop status` shows progress. Open a goal to see its criteria and evidence, or go straight to a criterion with `/ulw-loop status G001 C001`.
 - `/ulw-loop pause`, `/ulw-loop resume` and `/ulw-loop stop` control this loop.
 - `/ulw-loop reset` archives the loop's state and evidence. Only you can run it.
 

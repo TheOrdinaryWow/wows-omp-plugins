@@ -12,6 +12,8 @@ import { PluginStatePublisher } from "#src/plugin-state.ts";
 import { renderPointers } from "#src/pointers.ts";
 import { buildResearchPayload, RESEARCH_COMPANIONS } from "#src/research-payload.ts";
 import { registerLoop } from "#src/ulw-loop.ts";
+import { latestCapture } from "#src/ulw-loop-evidence.ts";
+import type { LoopState } from "#src/ulw-loop-state.ts";
 
 const STATE_ENTRY = "wows-omp-omo-ultrawork.state";
 const DIRECTIVE_MESSAGE = "wows-omp-omo-ultrawork.directive";
@@ -84,8 +86,50 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+interface LoopSnapshot {
+  objective: string;
+  status: string;
+  completedGoals: number;
+  totalGoals: number;
+  activeGoal?: {
+    id: string;
+    title: string;
+    status: string;
+    criteria: { id: string; title: string; status: string }[];
+  };
+}
+
+function loopSnapshot(state: LoopState | undefined, unreadable: boolean): LoopSnapshot | undefined {
+  if (!state) return unreadable ? { objective: "", status: "unreadable", completedGoals: 0, totalGoals: 0 } : undefined;
+  const active = state.goals.find((goal) => goal.id === state.activeGoalId);
+  return {
+    objective: state.objective.slice(0, 300),
+    status: state.status,
+    completedGoals: state.goals.filter((goal) => goal.status === "complete").length,
+    totalGoals: state.goals.length,
+    ...(active
+      ? {
+          activeGoal: {
+            id: active.id.slice(0, 48),
+            title: active.title.slice(0, 180),
+            status: active.status,
+            criteria: active.criteria.slice(0, 12).map((criterion) => {
+              const capture = latestCapture(active, criterion);
+              return {
+                id: criterion.id.slice(0, 48),
+                title: criterion.scenario.slice(0, 180),
+                status: capture?.status === "pass" ? "pass recorded" : (capture?.status ?? "pending"),
+              };
+            }),
+          },
+        }
+      : {}),
+  };
+}
+
 export default function ultrawork(pi: ExtensionAPI): void {
   const states = new Map<string, ArmingState>();
+  const loopSnapshots = new Map<string, LoopSnapshot>();
   const settings = new Map<string, Promise<UltraworkSettings>>();
   const warnedSessions = new Set<string>();
   const preciseWarnings = new Map<string, Set<string>>();
@@ -96,9 +140,13 @@ export default function ultrawork(pi: ExtensionAPI): void {
   });
 
   const publish = (ctx: ExtensionContext, state: ArmingState | undefined): void => {
+    const sessionId = ctx.sessionManager.getSessionId();
+    const loop = loopSnapshots.get(sessionId);
     publisher.publish(
-      ctx.sessionManager.getSessionId(),
-      state?.mode || state?.armed ? { kind: "omo-ultrawork/mode", version: 1, mode: state.mode, armed: state.armed } : null,
+      sessionId,
+      state?.mode || state?.armed || loop
+        ? { kind: "omo-ultrawork/mode", version: 1, mode: state?.mode ?? false, armed: state?.armed ?? false, ...(loop ? { loop } : {}) }
+        : null,
     );
   };
 
@@ -165,7 +213,17 @@ export default function ultrawork(pi: ExtensionAPI): void {
     }
   };
 
-  const loop = registerLoop(pi, { mainSession, commandNotice });
+  const loop = registerLoop(pi, {
+    mainSession,
+    commandNotice,
+    loopChanged(ctx, state, unreadable) {
+      const sessionId = ctx.sessionManager.getSessionId();
+      const snapshot = loopSnapshot(state, unreadable);
+      if (snapshot) loopSnapshots.set(sessionId, snapshot);
+      else loopSnapshots.delete(sessionId);
+      publish(ctx, states.get(sessionId));
+    },
+  });
   const researchPayload = async (request: string, ctx: ExtensionContext): Promise<string> => {
     const configured = await settingsFor(ctx);
     return await buildResearchPayload(request, {
@@ -241,6 +299,7 @@ export default function ultrawork(pi: ExtensionAPI): void {
 
   pi.on("session_shutdown", async (_event, ctx) => {
     states.delete(ctx.sessionManager.getSessionId());
+    loopSnapshots.delete(ctx.sessionManager.getSessionId());
     settings.delete(ctx.sessionManager.getSessionId());
     if (mainSession(ctx)) status(ctx, undefined);
     await publisher.flush();

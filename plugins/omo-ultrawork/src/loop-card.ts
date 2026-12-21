@@ -2,6 +2,7 @@ import type { ToolRenderResultOptions } from "@oh-my-pi/pi-coding-agent";
 import { type JSXNode, nativeRendering, type UiNode } from "@oh-my-pi/pi-tui";
 import type { TspCardStatus, TspTone } from "@oh-my-pi/pi-wire";
 
+import type { LoopTarget } from "#src/loop-status.ts";
 import { modelTextNodes } from "#src/model-text.ts";
 import { h, span } from "#src/tsp.ts";
 
@@ -33,7 +34,7 @@ function tone(state: string): TspTone {
   if (["blocked", "paused", "stopped", "stale"].includes(state)) return "warning";
   return state === "in_progress" || state === "active" ? "accent" : "muted";
 }
-function line(value: string, style?: TspTone): UiNode {
+function line(value: string, style?: string): UiNode {
   return h("text", { spans: [span(value, style)], wrap: "word" });
 }
 interface Head {
@@ -78,13 +79,29 @@ function criterionState(criterion: Fields, goal: Fields): string {
     (capture) => capture.criterionRevision === criterion.revision && capture.goalAttempt === goal.attempt,
   );
   if (!capture) return "pending";
-  if (criterion.fresh === false) return "stale";
   const state = str(capture.status) ?? "pending";
+  if (state === "pass" && criterion.fresh === false) return "stale";
   return state === "pass" && criterion.fresh !== true ? "pass recorded" : state;
 }
 function goalNodes(goal: Fields, criteria = rows(goal.criteria)): UiNode[] {
   const id = short(goal.id, 48);
   const state = str(goal.status) ?? "unknown";
+  if (nativeRendering()) {
+    return [
+      h("col", { gap: "xs" }, h("badge", { text: state, tone: tone(state) }), line(`${id} ${str(goal.title) ?? ""}`, "strong")),
+      str(goal.blockedReason) ? line(str(goal.blockedReason) ?? "", "warning") : undefined,
+      ...criteria.slice(0, LIMIT).map((criterion, index) => {
+        const state = criterionState(criterion, goal);
+        return h(
+          "col",
+          { key: short(criterion.id, 48) || String(index), gap: "xs" },
+          h("badge", { text: state, tone: tone(state === "pass recorded" ? "pass" : state) }),
+          line(`${short(criterion.id, 48)} ${str(criterion.scenario) ?? ""}`),
+        );
+      }),
+      criteria.length > LIMIT ? line(`${criteria.length - LIMIT} more criteria in Model text`, "muted") : undefined,
+    ].filter((node) => node !== undefined);
+  }
   const result: UiNode[] = [h("list", {}, h("item", { key: id, label: `${id} ${short(goal.title)}`, detail: [span(state, tone(state))] }))];
   if (str(goal.blockedReason)) result.push(line(short(goal.blockedReason), "warning"));
   if (criteria.length) {
@@ -107,7 +124,7 @@ function goalNodes(goal: Fields, criteria = rows(goal.criteria)): UiNode[] {
   return result;
 }
 
-function view(result: CardResult, expanded: boolean, args: Fields): UiNode | undefined {
+function view(result: CardResult, expanded: boolean, args: Fields, openLoop?: (target: LoopTarget) => void): UiNode | undefined {
   const details = fields(result.details);
   const op = str(details.op) ?? str(args.op);
   const data = fields(details.result);
@@ -125,9 +142,18 @@ function view(result: CardResult, expanded: boolean, args: Fields): UiNode | und
         goals[goals.length - 1]);
   const goalId = str(goal?.id) ?? str(data.goalId) ?? selectedId;
   const failed = result.isError || details.ok === false;
-  const status = failed ? "failed" : (str(goal?.status) ?? str(state.status) ?? str(data.status));
+  const loopState = str(state.status);
+  const status = failed ? "failed" : loopState && loopState !== "active" ? loopState : (str(goal?.status) ?? loopState ?? str(data.status));
   let tool = head(op, goalId, status);
   const body: UiNode[] = [];
+  const runId = str(state.runId);
+  if (op === "status" && runId && !failed) {
+    body.push(
+      nativeRendering()
+        ? h("button", { text: "Open loop status", actions: { click: "open" }, onAction: () => openLoop?.({ runId }) })
+        : h("md", { text: `[Open loop status](ulw:loop/${runId})` }),
+    );
+  }
   if (failed) {
     const error = fields(details.error);
     const reason = short(error.message) || "Operation failed; expand Model text for details.";
@@ -230,8 +256,14 @@ export const loopCard = {
     const input = fields(args);
     return card(head(str(input.op), str(input.goalId) ?? str(input.targetGoalId)), "running", []);
   },
-  renderResult(result: CardResult, options: ToolRenderResultOptions, _theme: unknown, args?: unknown): UiNode | undefined {
-    return view(result, options.expanded, fields(args));
+  renderResult(
+    result: CardResult,
+    options: ToolRenderResultOptions,
+    _theme: unknown,
+    args?: unknown,
+    openLoop?: (target: LoopTarget) => void,
+  ): UiNode | undefined {
+    return view(result, options.expanded, fields(args), openLoop);
   },
   mergeCallAndResult: true,
 };

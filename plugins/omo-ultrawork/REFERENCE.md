@@ -110,6 +110,8 @@ If the native goal returns `budget-limited` on resume, the plugin saves the loop
 
 In the terminal and in Tern, `ulw_loop` cards show the operation and current goal, goal state and a bounded list of criteria. Evidence and checkpoint cards report what changed; acquiring a goal is never shown as acceptance. Expand a card to see the **Model text**, the full receipt formatted for reading, folded in Tern and open in the terminal. Model-visible results are unchanged.
 
+`/ulw-loop status [goal] [criterion]` inspects the durable loop, including paused or unreadable state. Tern shows goal and criterion status with a drill-down into each criterion's evidence history. The terminal offers keyboard navigation, RPC and ACP show a text report in an editor, and headless sessions print the report in a displayed message. The view shows possible next actions as text. With extension links enabled, the terminal can also open `ulw:loop/<run-id>`, with optional `/goal/<goal-id>` and `/criterion/<criterion-id>` suffixes.
+
 ## Research procedure
 
 The `/ulw-research` procedure is private and runs on OMP's native agents; it is not a skill the model can load, and natural-language research uses the same private payload. If an active `ulw-loop` owns the goal, research uses that loop's goals and evidence; otherwise it keeps its own journal and creates no loop or native goal. It builds a machine-readable claim graph from the collected sources.
@@ -150,6 +152,6 @@ The main session publishes `omo-ultrawork.json` in the shared snapshot envelope 
 { "kind": "omo-ultrawork/mode", "version": 1, "mode": true, "armed": true }
 ```
 
-`mode` is the persistent toggle; `armed` means the directive is already in session context. `state` is `null` when both are false. The snapshot follows resume and branch navigation. `mass-ulw` files and research scratch files are separate from it.
+`mode` is the persistent toggle and `armed` signals a directive already in session context. The optional `loop` contains `objective`, `status`, `completedGoals`, `totalGoals` and, when a goal is active, `activeGoal` with `id`, `title`, `status` and up to 12 criteria. Each criterion has `id`, `title` and `status`. IDs and text are bounded, and a passing capture is shown as `pass recorded` until a status view checks its freshness. An unreadable ledger publishes `status: "unreadable"`. `state` is `null` when both toggles are false and there is no loop. The snapshot follows loop changes, resume and branch navigation. `mass-ulw` files and research scratch files are separate from it.
 
 Without a UI, command feedback arrives as custom messages of type `wows-omp-omo-ultrawork.command-status`.

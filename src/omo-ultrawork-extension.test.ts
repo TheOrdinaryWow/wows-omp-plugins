@@ -6,6 +6,9 @@ import { fileURLToPath } from "node:url";
 
 import type { AgentSession, ExtensionAPI, ExtensionCommandContext, ExtensionContext } from "@oh-my-pi/pi-coding-agent";
 
+import { acquireGoal, appendGoal, createLoop } from "../plugins/omo-ultrawork/src/ulw-loop-state.ts";
+import { LoopStore } from "../plugins/omo-ultrawork/src/ulw-loop-store.ts";
+
 type SessionModes = NonNullable<ExtensionContext["sessionModes"]>;
 
 const CHILD_ENV = "ULTRAWORK_EXTENSION_SCENARIO";
@@ -98,6 +101,7 @@ async function scenario(name: string, root: string): Promise<void> {
     sendMessage: (message: Message, options?: { deliverAs?: string }) => messages.push({ ...message, deliverAs: options?.deliverAs }),
     sendUserMessage: (text: string) => requests.push(text),
     registerMessageRenderer: () => {},
+    registerLinkScheme: () => {},
   } as unknown as ExtensionAPI;
   register(api);
   const hook = async (event: string, payload: Record<string, unknown> = {}) => {
@@ -122,6 +126,62 @@ async function scenario(name: string, root: string): Promise<void> {
     return JSON.parse(await readFile(stateFile(), "utf8"));
   };
   const payload = (mode: boolean, armed: boolean) => ({ kind: "omo-ultrawork/mode", version: 1, mode, armed });
+  if (name === "loop-projection") {
+    const store = new LoopStore(manager.getSessionDir(), manager.getSessionId(), cwd);
+    const state = createLoop(store.sessionId, cwd, "Inspect checkout recovery");
+    state.status = "active";
+    appendGoal(state, {
+      title: "Recover checkout",
+      objective: "Verify the restarted process",
+      shape: "delivery",
+      tier: "LIGHT",
+      criteria: Array.from({ length: 15 }, (_, index) => ({
+        scenario: `Verify recovery path ${index + 1}`,
+        expectedEvidence: "Saved bytes",
+      })),
+    });
+    const { goal } = acquireGoal(state, false);
+    assert(goal);
+    state.status = "paused";
+    goal.criteria[0]?.evidenceHistory.push({
+      id: "receipt-1",
+      goalAttempt: goal.attempt,
+      criterionRevision: 1,
+      status: "fail",
+      capturedAt: state.updatedAt,
+      evidence: "Recovery lost an order",
+      artifacts: [],
+      binding: { kind: "artifacts" },
+    });
+    await store.update(() => ({ state, result: undefined }));
+    const saved = await snapshot();
+    assert.deepEqual(saved.state, {
+      ...payload(false, false),
+      loop: {
+        objective: state.objective,
+        status: "paused",
+        completedGoals: 0,
+        totalGoals: 1,
+        activeGoal: {
+          id: "G001",
+          title: "Recover checkout",
+          status: "in_progress",
+          criteria: goal.criteria
+            .slice(0, 12)
+            .map((criterion, index) => ({ id: criterion.id, title: criterion.scenario, status: index ? "pending" : "fail" })),
+        },
+      },
+    });
+    await command("ulw-loop", "status G001 C001");
+    assert(messages.at(-1)?.content.includes("Recovery lost an order"));
+    assert.equal((await store.load())?.revision, state.revision);
+    const messageCount = messages.length;
+    await hook("link_activate", { scheme: "ulw", url: `ulw:loop/${state.runId}/goal/G001/criterion/C001?resume=true` });
+    assert.equal(messages.length, messageCount);
+    await command("ulw-loop", "reset");
+    assert.equal((await snapshot()).state, null);
+    return;
+  }
   if (name === "publish-failure") {
     await mkdir(join(root, "run", "wows-omp-plugins"), { recursive: true, mode: 0o700 });
     await Bun.write(join(root, "run", "wows-omp-plugins", "plugin-state"), "not a directory");
@@ -349,6 +409,7 @@ if (process.env[CHILD_ENV]) {
       "tui",
       "rpc",
       "publish-failure",
+      "loop-projection",
       "busy-input",
       "todo-reminder",
       "pointers",
@@ -367,6 +428,7 @@ if (process.env[CHILD_ENV]) {
               HOME: root,
               XDG_RUNTIME_DIR: join(root, "run"),
               PI_CODING_AGENT_DIR: join(root, "agent"),
+              TERN_PANE: "",
             },
             stdout: "pipe",
             stderr: "pipe",

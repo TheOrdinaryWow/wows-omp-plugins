@@ -105,7 +105,8 @@ test("status focuses current goal, marks recorded pass versus pending, and folds
   const expanded = render(result, options(true));
   const raw = nodes(expanded.body).find((node) => node.key === "model-text");
   expect(raw?.p).toMatchObject({ collapsed: true, collapsible: true });
-  expect(nodes(raw?.c).find((node) => node.k === "code")?.p).toMatchObject({ text: JSON.stringify(result.details, null, 2), lang: "json" });
+  expect(nodes(raw?.c).find((node) => node.k === "json")?.p?.value).toEqual(result.details);
+  expect(nodes(raw?.c).find((node) => node.k === "code")?.p).toMatchObject({ text: result.content[0]?.text, lang: "json" });
   // The terminal cannot unfold a section, so the expanded card shows the receipt open there.
   expect(expanded.term).toContain("MODEL_ONLY_NEXT_ACTION");
 });
@@ -117,7 +118,7 @@ test("large status bounds criteria and goals even outside the expanded folded mo
   for (const expanded of [false, true]) {
     const view = render(result, options(expanded));
     const body = view.body.filter((child) => child.key !== "model-text");
-    expect(nodes(body).filter((node) => node.k === "item")).toHaveLength(7);
+    expect(nodes(body).filter((node) => node.k === "badge" && node.p?.text === "pass recorded")).toHaveLength(6);
     expect(shown(body)).toContain("114 more criteria");
     expect(shown(body)).not.toContain("Scenario 6");
     expect(shown(body)).not.toContain("Goal 79");
@@ -135,10 +136,10 @@ test("criteria distinguishes fresh passing evidence, stale evidence and a differ
     ],
   });
   const view = render(result, options(), { goalId: "G001" });
-  const items = nodes(view.body).filter((node) => node.k === "item");
-  expect(shown(items[1])).toContain('"pass"');
-  expect(shown(items[2])).toContain('"stale"');
-  expect(shown(items[3])).toContain('"pending"');
+  const badges = nodes(view.body)
+    .filter((node) => node.k === "badge")
+    .map((node) => node.p?.text);
+  expect(badges.slice(-3)).toEqual(["pass", "stale", "pending"]);
 });
 
 test("complete_goals describes acquisition rather than acceptance, including empty and already accepted states", () => {

@@ -110,6 +110,8 @@
 
 在终端和 Tern 中，`ulw_loop` 卡片展示本次操作、当前目标、目标状态及限量的验收标准列表。证据与检查点卡片说明本次变化；领取目标不会显示为已验收。展开卡片后会出现 **Model text**，即经过排版的完整回执，在 Tern 中折叠，在终端中直接展开。模型收到的结果不变。
 
+`/ulw-loop status [goal] [criterion]` 查看持久循环，包括暂停或无法读取的状态。Tern 显示目标与标准的状态，可逐条查看证据历史。终端支持键盘导航，RPC 和 ACP 在编辑器中显示文本报告，无界面会话则将报告作为可见消息发送。可执行的下一步操作以文字展示。终端启用扩展链接后，也可打开 `ulw:loop/<run-id>`，或追加 `/goal/<goal-id>` 和 `/criterion/<criterion-id>` 定位到具体记录。
+
 ## 调研流程
 
 `/ulw-research` 的流程是私有的，运行在 OMP 原生代理上；它不是模型可以加载的技能，自然语言触发的调研也使用同一份私有内容。如果有活动的 `ulw-loop` 拥有该目标，调研使用这个循环的目标和证据；否则它保留自己的日志，不创建循环或原生目标。它会根据收集到的来源构建机器可读的论断图。
@@ -150,6 +152,6 @@ Outcome 清单使用 `OUTCOME_SCHEMA_VERSION = 2`；`SCHEMA_VERSION = 1` 仍用�
 { "kind": "omo-ultrawork/mode", "version": 1, "mode": true, "armed": true }
 ```
 
-`mode` 是持续模式开关；`armed` 表示指令已经在会话上下文中。两者都为 false 时 `state` 为 `null`。快照会跟随恢复和分支导航更新。`mass-ulw` 文件和调研临时文件与快照无关。
+`mode` 是持续模式开关，`armed` 表示指令已进入会话上下文。可选的 `loop` 包含 `objective`、`status`、`completedGoals` 和 `totalGoals`。有进行中的目标时，还会附带 `activeGoal`，其中包含目标的 `id`、`title`、`status` 以及最多 12 条标准。每条标准有 `id`、`title` 和 `status`。标识和文本有长度上限，已记录的通过显示为 `pass recorded`，证据是否仍有效需在状态视图中检查。账本无法读取时发布 `status: "unreadable"`。两个开关都为 false 且没有循环时，`state` 为 `null`。快照会随循环变化、恢复和分支导航更新。`mass-ulw` 文件及调研临时文件独立保存。
 
 没有 UI 时，命令反馈以 `wows-omp-omo-ultrawork.command-status` 类型的自定义消息送达。

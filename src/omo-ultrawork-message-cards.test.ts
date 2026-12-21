@@ -22,6 +22,7 @@ describe("ultrawork message titles", () => {
       zod: z,
       registerTool: () => {},
       registerCommand: () => {},
+      registerLinkScheme: () => {},
       registerMessageRenderer: (customType: string, renderer: Renderer) => renderers.set(customType, renderer),
     } as unknown as ExtensionAPI;
     register(api);

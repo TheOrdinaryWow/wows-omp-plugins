@@ -69,7 +69,7 @@ OmO 的原始介绍：[Dependency graphs: mass-ulw](https://github.com/code-yeon
 
 `/ulw-loop <objective>` 会启动一个循环，跨多轮持续工作，直到目标的标准都满足为止。它以 OMP 目标（goal）的形式运行，所以续跑、预算和暂停由 OMP 负责，插件负责记录子目标、标准、尝试和证据。
 
-- `/ulw-loop` 或 `/ulw-loop status` 查看进展。
+- `/ulw-loop` 或 `/ulw-loop status` 查看进展。打开目标即可查看标准和证据，也可以用 `/ulw-loop status G001 C001` 直接查看指定标准。
 - `/ulw-loop pause`、`/ulw-loop resume` 和 `/ulw-loop stop` 控制这个循环。
 - `/ulw-loop reset` 归档循环的状态和证据，只能由你本人运行。
 

@@ -1,0 +1,5 @@
+# Uses the same isolated paused loop fixture as status. Opens a goal directly.
+run "/ulw-loop status G001"
+wait 700
+shot criteria
+# expect-layout sf-checklist

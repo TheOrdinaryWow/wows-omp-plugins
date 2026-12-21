@@ -1,0 +1,5 @@
+# The isolated fixture seeds a paused persisted loop with a current goal and recorded criteria.
+run "/ulw-loop status"
+wait 700
+shot status
+# expect-layout div.sf-ov-card

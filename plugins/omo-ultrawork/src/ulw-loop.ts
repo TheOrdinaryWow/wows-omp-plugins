@@ -8,6 +8,7 @@ import { AgentRegistry } from "@oh-my-pi/pi-coding-agent/registry/agent-registry
 import { LOOP_ASSET, LOOP_DEFINE_ASSET, LOOP_WORKFLOW_ASSET, loadPromptAsset } from "#src/assets.ts";
 import { readHostSetting } from "#src/host-settings.ts";
 import { loopCard } from "#src/loop-card.ts";
+import { inspectionText, type LoopInspection, type LoopTarget, parseLoopLink, showLoopInspection } from "#src/loop-status.ts";
 import {
   captureQualityGate,
   copyEvidence,
@@ -40,6 +41,7 @@ import { LoopStore } from "#src/ulw-loop-store.ts";
 interface LoopHost {
   mainSession(ctx: ExtensionContext): AgentSession | undefined;
   commandNotice(ctx: ExtensionContext, message: string, type?: "info" | "warning" | "error"): void;
+  loopChanged?(ctx: ExtensionContext, state: LoopState | undefined, unreadable: boolean): void;
 }
 export interface LoopIntegration {
   researchContext(ctx: ExtensionContext): Promise<string>;
@@ -100,6 +102,7 @@ function requireState(state: LoopState | undefined): asserts state is LoopState 
 
 export function registerLoop(pi: ExtensionAPI, host: LoopHost): LoopIntegration {
   const internalGoalChange = new Set<string>();
+  let viewContext: ExtensionContext | undefined;
   const { parameters, parse } = loopParameters(pi);
   const main = (ctx: ExtensionContext): AgentSession => {
     const session = host.mainSession(ctx);
@@ -172,13 +175,15 @@ export function registerLoop(pi: ExtensionAPI, host: LoopHost): LoopIntegration 
     pi.appendEntry(DRIVER_ENTRY, { version: 1, runId: state.runId, goalId, objective: state.driver.pendingObjective });
   };
   const pauseBoundDriver = async (ctx: ExtensionContext): Promise<void> => {
+    ctx.ui.setStatus("ulw-loop", "ulw-loop paused · state unreadable");
+    host.loopChanged?.(ctx, undefined, true);
     const bound = boundDriver(ctx);
     if (!bound || (bound.goal.status !== "active" && bound.goal.status !== "budget-limited")) return;
     await goalChange(ctx, () => bound.session.goalRuntime.pauseGoal());
-    ctx.ui.setStatus("ulw-loop", "ulw-loop paused · state unreadable");
   };
   const show = (ctx: ExtensionContext, state?: LoopState): void => {
     ctx.ui.setStatus("ulw-loop", state ? `ulw-loop ${state.status}${state.activeGoalId ? ` · ${state.activeGoalId}` : ""}` : undefined);
+    host.loopChanged?.(ctx, state, false);
   };
   const notifyComplete = async (ctx: ExtensionContext): Promise<void> => {
     const store = storeFor(ctx);
@@ -332,7 +337,7 @@ export function registerLoop(pi: ExtensionAPI, host: LoopHost): LoopIntegration 
       event(saved, op, { reason: saved.pauseReason });
       return { state: saved, result: undefined };
     });
-    if (session.getGoalModeState()?.goal?.id === state.driver.goalId) {
+    if (state.driver.goalId && session.getGoalModeState()?.goal?.id === state.driver.goalId) {
       await goalChange(ctx, async () => {
         if (op === "stop") await session.goalRuntime.dropGoal();
         else await session.goalRuntime.pauseGoal();
@@ -340,10 +345,7 @@ export function registerLoop(pi: ExtensionAPI, host: LoopHost): LoopIntegration 
     }
     show(ctx, await store.load());
   };
-  const summarize = async (ctx: ExtensionContext): Promise<Record<string, unknown>> => {
-    const store = storeFor(ctx);
-    const state = await store.load();
-    if (!state) return { state: null, nextActions: nextActions(undefined), evidenceRoot: store.evidenceRoot };
+  const readFreshness = async (ctx: ExtensionContext, store: LoopStore, state: LoopState) => {
     let binding: EvidenceBinding | undefined;
     let warning: string | undefined;
     try {
@@ -353,13 +355,25 @@ export function registerLoop(pi: ExtensionAPI, host: LoopHost): LoopIntegration 
     }
     let fresh = 0;
     let stale = 0;
+    const byGoal = new Map<string, ReadonlySet<string>>();
     for (const goal of state.goals) {
       if (goal.status === "superseded") continue;
+      const criteria = new Set<string>();
       for (const criterion of goal.criteria) {
-        if (binding && (await criterionFresh(store, goal, criterion, binding))) fresh++;
-        else stale++;
+        if (binding && (await criterionFresh(store, goal, criterion, binding))) {
+          criteria.add(criterion.id);
+          fresh++;
+        } else stale++;
       }
+      if (criteria.size) byGoal.set(goal.id, criteria);
     }
+    return { fresh, stale, warning, byGoal };
+  };
+  const summarize = async (ctx: ExtensionContext): Promise<Record<string, unknown>> => {
+    const store = storeFor(ctx);
+    const state = await store.load();
+    if (!state) return { state: null, nextActions: nextActions(undefined), evidenceRoot: store.evidenceRoot };
+    const { fresh, stale, warning } = await readFreshness(ctx, store, state);
     const current = main(ctx).getGoalModeState()?.goal;
     return {
       state,
@@ -374,15 +388,56 @@ export function registerLoop(pi: ExtensionAPI, host: LoopHost): LoopIntegration 
     };
   };
 
+  const inspectLoop = async (ctx: ExtensionContext, target: LoopTarget = {}): Promise<void> => {
+    main(ctx);
+    let view: LoopInspection;
+    try {
+      const store = storeFor(ctx);
+      const state = await store.load();
+      const freshness = state ? await readFreshness(ctx, store, state) : undefined;
+      const actions = nextActions(state);
+      view = {
+        state,
+        fresh: freshness?.byGoal ?? new Map(),
+        warning: freshness?.warning,
+        actions: state?.pauseReason && actions[0]?.startsWith(`Loop ${state.status}:`) ? actions.slice(1) : actions,
+      };
+    } catch (error) {
+      view = { unreadable: error instanceof Error ? error.message : String(error), fresh: new Map(), actions: [] };
+    }
+    const goal = view.state?.goals.find((item) => item.id === target.goalId);
+    const criterion = goal?.criteria.find((item) => item.id === target.criterionId);
+    if (
+      !view.unreadable &&
+      ((target.runId && view.state?.runId !== target.runId) || (target.goalId && !goal) || (target.criterionId && !criterion))
+    ) {
+      host.commandNotice(ctx, "No matching loop goal or criterion exists in this session.", "warning");
+      return;
+    }
+    if (ctx.hasUI) await showLoopInspection(ctx, view, target);
+    else host.commandNotice(ctx, inspectionText(view, goal, criterion), view.unreadable ? "error" : "info");
+  };
+  pi.registerLinkScheme("ulw");
+  pi.on("link_activate", async (event, ctx) => {
+    if (event.scheme !== "ulw") return;
+    const target = parseLoopLink(event.url);
+    if (target) await inspectLoop(ctx, target);
+  });
+
   pi.registerCommand("ulw-loop", {
-    description: "<objective> | status | pause | resume | stop | reset: durable criterion/evidence loop driven by one native goal",
+    description:
+      "<objective> | status [goal] [criterion] | pause | resume | stop | reset: durable criterion/evidence loop driven by one native goal",
     handler: async (args, ctx) => {
       try {
         const session = main(ctx);
         const input = args.trim();
-        if (!input || input === "status") {
-          const current = await summarize(ctx);
-          host.commandNotice(ctx, JSON.stringify(current, null, 2));
+        if (!input || /^status(?:\s|$)/.test(input)) {
+          const status = /^(?:status(?:\s+(G[0-9]{3,12})(?:\s+(C[0-9]{3,12}))?)?)?$/.exec(input);
+          if (!status) {
+            host.commandNotice(ctx, "Usage: /ulw-loop status [goal] [criterion]", "warning");
+            return;
+          }
+          await inspectLoop(ctx, { goalId: status[1], criterionId: status[2] });
           return;
         }
         if (input === "pause" || input === "stop") {
@@ -432,6 +487,7 @@ export function registerLoop(pi: ExtensionAPI, host: LoopHost): LoopIntegration 
           event(state, "start_authorized");
           return { state, result: undefined };
         });
+        show(ctx, await store.load());
         await resume(ctx, true);
         pi.sendUserMessage(
           `<ulw-loop-request>\n${input}\n</ulw-loop-request>\n\n${body}\n\nLoop store: ${store.file}\nRead ulw_loop status; the plugin already created and owns the native driver. Do not create a second goal or notepad.`,
@@ -459,7 +515,12 @@ export function registerLoop(pi: ExtensionAPI, host: LoopHost): LoopIntegration 
     },
     strict: true,
     ...loopCard,
+    renderResult: (result, options, theme, args) =>
+      loopCard.renderResult(result, options, theme, args, (target) => {
+        if (viewContext) void inspectLoop(viewContext, target).catch((error: unknown) => pi.logger.warn(String(error)));
+      }),
     async execute(_id, input: typeof parameters.infer, _signal, _update, ctx) {
+      viewContext = ctx;
       try {
         const params = parse(input);
         const op = params.op;
@@ -711,6 +772,7 @@ export function registerLoop(pi: ExtensionAPI, host: LoopHost): LoopIntegration 
             return { state, result };
           });
           const saved = await store.load();
+          show(ctx, saved);
           if (saved?.status === "blocked" && session.getGoalModeState()?.goal.id === saved.driver.goalId)
             await goalChange(ctx, () => session.goalRuntime.pauseGoal());
           if (saved?.status === "complete") {
@@ -720,7 +782,6 @@ export function registerLoop(pi: ExtensionAPI, host: LoopHost): LoopIntegration 
               return receipt(op, result, nextActions(await store.load()), [error instanceof Error ? error.message : String(error)]);
             }
           }
-          show(ctx, await store.load());
           return receipt(op, result, nextActions(await store.load()));
         }
         const state = await storeFor(ctx).load();
@@ -741,6 +802,7 @@ export function registerLoop(pi: ExtensionAPI, host: LoopHost): LoopIntegration 
   });
 
   const restore = async (_event: unknown, ctx: ExtensionContext): Promise<void> => {
+    viewContext = ctx;
     try {
       await reconcile(ctx);
     } catch (error) {
