@@ -320,6 +320,7 @@ if (process.env[CHILD]) {
               HOME: root,
               XDG_RUNTIME_DIR: join(root, "run"),
               PI_CODING_AGENT_DIR: join(root, "agent"),
+              TERN_PANE: "",
             },
             stdout: "pipe",
             stderr: "pipe",
