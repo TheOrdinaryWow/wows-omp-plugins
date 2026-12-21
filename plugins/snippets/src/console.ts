@@ -45,6 +45,7 @@ export interface ConsoleState {
 }
 
 export interface ConsoleOptions {
+  readOnly?: boolean;
   /** Result of the last action; cleared by the next key. */
   message?: ConsoleMessage;
   /** Store and settings problems; shown until they are fixed. */
@@ -194,6 +195,7 @@ export class SnippetConsole {
   readonly #notice: ConsoleMessage | undefined;
   readonly #items: TspPickerItem[];
   readonly #marks: MarkSlots;
+  readonly #readOnly: boolean;
 
   constructor(
     readonly entries: readonly ConsoleEntry[],
@@ -207,6 +209,7 @@ export class SnippetConsole {
     this.#selectedId.set(state.selectedId);
     this.#message.set(options.message);
     this.#notice = options.notice;
+    this.#readOnly = options.readOnly ?? false;
     this.#items = entries.map(({ snippet }) => pickerItem(snippet));
     this.#marks = markSlots(env.theme);
     this.node = this.#view();
@@ -238,6 +241,7 @@ export class SnippetConsole {
   }
 
   #finish(result: ConsoleResult): void {
+    if (this.#readOnly && result.kind !== "close") return;
     this.done(result, this.#state());
   }
 
@@ -279,6 +283,7 @@ export class SnippetConsole {
   }
 
   #act(action: EntryAction): void {
+    if (this.#readOnly) return;
     const entry = this.#current().entry;
     if (!entry) {
       this.#message.set({ text: "No snippet selected", level: "error" });
@@ -374,6 +379,8 @@ export class SnippetConsole {
 
   /** Insert and the per-snippet actions while one is selected, then New and Close (Clear search). */
   #actions(): TspPickerAction[] {
+    const close = action("close", this.#search().text ? "Clear search" : "Close", ["escape"], { end: true });
+    if (this.#readOnly) return [close];
     const entry = this.#current().entry;
     const actions = entry
       ? [
@@ -384,7 +391,7 @@ export class SnippetConsole {
         ]
       : [];
     actions.push(action("new", "New", ["shift", NEW_KEY.toLowerCase()], entry ? {} : { primary: true }));
-    actions.push(action("close", this.#search().text ? "Clear search" : "Close", ["escape"], { end: true }));
+    actions.push(close);
     return actions;
   }
 

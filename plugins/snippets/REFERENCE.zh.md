@@ -108,7 +108,7 @@ trigger 不能包含空白字符，也不能包含以下字符：`/ ! @ ^ # : $ 
 - 在表单中，Enter 在 Key、Scope、Description 字段上跳到下一个字段，在 Body 中换行，焦点在 Save 或 Cancel 上时按下它。Left、Right 或 Space 切换 Scope。key 无效时保存，光标会回到 Key 并显示原因。在 Tern 中点击字段即可编辑。
 - 在 Tern 控制台中，搜索框和 All、Global、Workspace 标签位于顶部，预览位于列表下方，操作栏提供所有操作及其快捷键。
 - 原生表单把 Save 和 Cancel 放在浮层标题栏，滚动表单时也能使用。
-- `/snippets list` 发出 `wows-omp-snippets.list` 消息。Tern 将它显示为带 Open 按钮的卡片。终端显示 Markdown 的 `snippet:` 链接，由 `link_activate` 处理。两种方式都会打开选择器，并选中对应范围和 key 的片段。工作区链接只能在生成它的工作区使用。
+- `/snippets list` 发出 `wows-omp-snippets.list` 消息。Tern 将它显示为带 Open 按钮的卡片。终端显示 Markdown 的 `snippet:` 链接，由 `link_activate` 处理。两种方式都会打开只读选择器，并选中对应范围和 key 的片段。工作区链接只能在生成它的工作区使用。
 - 删除片段时使用审批选择框。只有选择 `Delete <path>` 才会授权删除。
 
 ## 不使用终端界面时

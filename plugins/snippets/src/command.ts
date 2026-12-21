@@ -312,8 +312,9 @@ async function act(ctx: ExtensionContext, deps: SnippetCommandDeps, action: Acti
 }
 
 /** The console in the composer's place, like the host's own pickers; it re-opens with filter, search and selection after every mutation. */
-async function consoleMenu(ctx: ExtensionContext, deps: SnippetCommandDeps, selectedId?: string): Promise<void> {
-  let state: ConsoleState = { query: "", selectedId };
+async function consoleMenu(ctx: ExtensionContext, deps: SnippetCommandDeps, previewId?: string): Promise<void> {
+  const readOnly = previewId !== undefined;
+  let state: ConsoleState = { query: "", selectedId: previewId };
   let message: ConsoleMessage | undefined;
   for (;;) {
     const settings = await deps.settings();
@@ -327,11 +328,11 @@ async function consoleMenu(ctx: ExtensionContext, deps: SnippetCommandDeps, sele
           state,
           { keys, theme, rows: () => ui.size().rows, native: nativeRendering() },
           (picked, after) => done([picked, after]),
-          { message, notice },
+          { message, notice, readOnly },
         ).node,
     );
     state = next;
-    if (result.kind === "close") return;
+    if (readOnly || result.kind === "close") return;
     const entry = result.kind === "action" ? deps.store.entries.find((candidate) => candidate.id === result.id) : undefined;
     const outcome = await act(ctx, deps, result.kind === "new" ? "new" : result.action, entry);
     if (outcome === "done") return;

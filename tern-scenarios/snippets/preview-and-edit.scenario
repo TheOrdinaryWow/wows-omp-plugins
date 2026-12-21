@@ -6,6 +6,8 @@ window-focus on
 wait 300
 click "button[aria-label^='Open standup']"
 shot open-transition
+run ""
+settle .pk-row.sel[data-v='global:standup']
 shot preview
 # expect-layout div.pk-pv-slot
 # expect-layout div#pk-global:standup.pk-row

@@ -296,6 +296,19 @@ test.each(["button", "enter"])("native row activation previews the selection bef
   expect(picker.results.map(({ result }) => result)).toEqual([{ kind: "action", action: "insert", id: ids[2] }]);
 });
 
+test.each([false, true])("a read-only picker ignores mutation keys and actions (native: %s)", (native) => {
+  const picker = mount({ native, state: { query: "", selectedId: ids[2] }, options: { readOnly: true } });
+  expect(picker.props().actions?.map(({ id }) => id)).toEqual(["close"]);
+  picker.term.press("enter");
+  picker.term.type("SEDPXN");
+  picker.activate(ids[2]);
+  for (const act of ["insert", "send", "edit", "toggle", "pin", "delete", "new"]) picker.act(act);
+  expect(picker.results).toEqual([]);
+  expect(picker.props()).toMatchObject({ selected: ids[2], query: "" });
+  picker.term.press("escape");
+  expect(picker.results.map(({ result }) => result)).toEqual([{ kind: "close" }]);
+});
+
 test("picker events run the key paths: rows select and activate, tabs filter, buttons act, Close clears then closes", () => {
   const keyed = mount();
   keyed.term.press("down");

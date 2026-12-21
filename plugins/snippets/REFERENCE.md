@@ -108,7 +108,7 @@ The console and the form are each one pi-tui node tree that the terminal paints 
 - In the form, Enter moves to the next field from Key, Scope or Description, adds a line in Body, and presses Save or Cancel when one is focused. Left, Right or Space switches Scope. Saving with an invalid key moves the cursor to Key and shows the reason. In Tern, click a field to edit it.
 - In the Tern console, the search field and the All, Global and Workspace tabs sit at the top, the preview sits below the list, and an action bar holds the actions with their shortcuts.
 - In the native form, Save and Cancel sit in the overlay header, outside the scrollable body.
-- `/snippets list` emits a `wows-omp-snippets.list` message. Tern renders it as a structured card with Open buttons. The terminal renders the Markdown `snippet:` links, which are handled by `link_activate`. Both open the picker with the matching scope and key selected. Workspace links are valid only for the workspace that produced them.
+- `/snippets list` emits a `wows-omp-snippets.list` message. Tern renders it as a structured card with Open buttons. The terminal renders the Markdown `snippet:` links, which are handled by `link_activate`. Both open a read-only picker with the matching scope and key selected. Workspace links are valid only for the workspace that produced them.
 - Deletion uses an approval select. Only `Delete <path>` authorizes removing the snippet.
 
 ## Without the terminal UI

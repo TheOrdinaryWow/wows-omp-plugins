@@ -372,9 +372,15 @@ test("no-UI forms report via displayed messages, include problems, refuse editor
   expect(run.options).toEqual([]);
 });
 
-test("a list link opens the exact scope without inserting or counting a use", async () => {
+test("list links preview the exact scope and ignore keyboard and pointer mutation actions", async () => {
   const { store } = await fixture();
-  const run = scripted(store, { keys: [["escape"], ["escape"]] });
+  const before = structuredClone(store.entries);
+  const run = scripted(store, {
+    keys: [
+      ["enter", '"SEDPXN"', "escape"],
+      ["enter", "escape"],
+    ],
+  });
   await runSnippetCommand("list", run.ctx, run.deps);
   const urls = Array.from(run.messages[0]?.matchAll(/\]\((snippet:[^)]+)\)/g) ?? [], (match) => match[1] ?? "");
   const global = urls.find((url) => parseSnippetUrl(url, store.workspaceDir)?.scope === "global" && url.endsWith("/kyc"));
@@ -386,7 +392,11 @@ test("a list link opens the exact scope without inserting or counting a use", as
   expect(run.frames[0]).toContain("Global questionnaire");
   expect(run.frames[1]).toContain("Workspace questionnaire");
   expect(run.pasted).toEqual([]);
-  expect(store.entries.map(({ uses }) => uses)).toEqual([0, 0, 0]);
+  expect(run.sent).toEqual([]);
+  expect(run.approvals).toEqual([]);
+  expect(run.changes).toBe(0);
+  await store.load();
+  expect(store.entries).toEqual(before);
 });
 
 test("snippet URLs reject other workspaces, malformed keys and extra URL components", () => {

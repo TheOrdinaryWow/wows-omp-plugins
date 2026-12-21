@@ -100,7 +100,7 @@ In Tern, Save and Cancel stay at the top of the form while you edit.
 | `/snippets` | Open the console |
 | `/snippets <key>` | Put the snippet into the editor |
 | `/snippets send <key>` | Send the snippet as your message |
-| `/snippets list` | Post the list of snippets with links to open each one in the console |
+| `/snippets list` | Post the list of snippets with links to read-only previews |
 
 These commands only find enabled snippets that are not shadowed. `send` and `list` are commands, so a snippet named `send` or `list` cannot be reached this way; rename it.
 

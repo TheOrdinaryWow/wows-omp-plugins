@@ -100,7 +100,7 @@ Shift+N 和 Shift+E 会打开一个表单，包含四个字段：Key、范围（
 | `/snippets` | 打开控制台 |
 | `/snippets <key>` | 把片段放进编辑器 |
 | `/snippets send <key>` | 把片段作为你的消息发送 |
-| `/snippets list` | 发出片段列表，可从列表直接打开对应片段 |
+| `/snippets list` | 发出片段列表，可打开各片段的只读预览 |
 
 这些命令只能找到已启用且没有被覆盖的片段。`send` 和 `list` 是子命令，所以名为 `send` 或 `list` 的片段无法这样调用，需要改名。
 
