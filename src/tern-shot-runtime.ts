@@ -45,6 +45,73 @@ export async function run(argv: string[], context: RunContext, log?: string): Pr
   }
 }
 
+export async function runSettledScenario(
+  tern: string,
+  script: string,
+  staging: string,
+  viewport: { width: number; height: number; scale: number },
+  theme: string,
+  context: RunContext,
+  log: string,
+): Promise<void> {
+  const socket = join(context.env.TMPDIR ?? context.cwd, "tern.sock");
+  const child = Bun.spawn([tern, "serve", "--control", socket, "--out", staging], {
+    cwd: context.cwd,
+    env: context.env,
+    stdin: "ignore",
+    stdout: Bun.file(log),
+    stderr: Bun.file(`${log}.stderr`),
+  });
+  async function control(line: string): Promise<string> {
+    return run([tern, "ctl", "--control", socket, line], context);
+  }
+  async function until(condition: () => Promise<boolean>, description: string): Promise<void> {
+    const deadline = performance.now() + 20_000;
+    do {
+      context.signal.throwIfAborted();
+      if (child.exitCode !== null) throw new Error(`Tern serve exited: ${child.exitCode}`);
+      if (await condition()) return;
+      await Bun.sleep(100);
+    } while (performance.now() < deadline);
+    throw new Error(`Timed out waiting for ${description}`);
+  }
+  try {
+    await until(
+      () =>
+        access(socket).then(
+          () => true,
+          () => false,
+        ),
+      "Tern control socket",
+    );
+    await control(`size ${viewport.width} ${viewport.height} ${viewport.scale}`);
+    await control(`appearance ${theme}`);
+    for (const raw of script.split("\n")) {
+      const line = raw.trim();
+      if (!line || line.startsWith("#")) continue;
+      if (line.startsWith("settle ")) {
+        const selector = line.slice(7);
+        await until(async () => {
+          const reply = JSON.parse(await control(`tree ${selector}`)) as { count?: number };
+          return (reply.count ?? 0) > 0;
+        }, selector);
+      } else if (line === "settle") {
+        await control("shot __tern-settle");
+      } else {
+        await control(line);
+      }
+    }
+    for (const file of await readdir(join(staging, "serve"))) {
+      if (file.startsWith("__tern-settle")) continue;
+      const name = theme === "dark" ? file.replace(/\.(png|layout\.json)$/, "-dark.$1") : file;
+      await cp(join(staging, "serve", file), join(staging, name));
+    }
+  } finally {
+    child.kill();
+    await child.exited;
+  }
+}
+
 async function gpuEnvironment(): Promise<Record<string, string>> {
   const { STENCIL_GPU: gpu, STENCIL_GPU_API: api, VK_DRIVER_FILES: driver } = process.env;
   if (gpu || api || driver) {

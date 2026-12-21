@@ -5,7 +5,7 @@ import { parseArgs } from "node:util";
 
 import { REPO_ROOT, readCatalog } from "@/catalog.ts";
 
-import { installPlugins, prepareRun, run, writeLauncher } from "./tern-shot-runtime.ts";
+import { installPlugins, prepareRun, run, runSettledScenario, writeLauncher } from "./tern-shot-runtime.ts";
 
 const USAGE = `Usage: bun run tern:shot <plugin> [scenario...] [--device desktop|phone|both] [--keep] [--omp PATH]
 
@@ -13,11 +13,14 @@ Requires Tern 1.0.1-compatible tooling and an installed omp. Without --omp it us
 the first omp on PATH outside node_modules/.bin: the package-local npm build cannot
 load plugins that import @oh-my-pi/pi-natives (adr, roadmap, find-console). With no scenario names, runs all
 <name>.scenario files in tern-scenarios/<plugin>/. Optional <name>.desktop.scenario
-and <name>.phone.scenario files add steps after the shared scenario on that
-device. Use Tern commands such as run "/snippets", touch tap 1 X Y, and shot NAME.
+and <name>.phone.scenario files add steps after the shared scenario on that device.
+Use Tern commands such as run "/snippets", type "/roadmap", click
+"[data-role='omp.composer.send']", settle SELECTOR after a touch or click
+that mounts an asynchronous custom view, and shot NAME. Scenarios using settle
+run through Tern's live headless control server and wait for a visible selector.
+The selector must match the expected new state.
 A comment '# expect-layout PATH' after a shot requires a visible element
 whose layout path contains PATH.
-
 Optional <name>.fixtures/ overlays the scratch root (e.g. cwd/ or omp-agent/).
 Set fixtures in <name>.json to reuse another fixture stem in the same directory.
 If cwd/.tern-shot-seed exists in that overlay, it runs with bash and the
@@ -241,11 +244,12 @@ async function main(): Promise<void> {
           await mkdir(staging);
           await Bun.write(scriptFile, script);
           const size = `${viewport.width}x${viewport.height}@${viewport.scale}`;
-          await run(
-            [tern, "shot", scriptFile, "--out", staging, "--flat", "--size", size, "--theme", theme],
-            context,
-            join(output, `tern-${theme}.log`),
-          );
+          const log = join(output, `tern-${theme}.log`);
+          if (/^\s*settle(?:\s|$)/m.test(script)) {
+            await runSettledScenario(tern, script, staging, viewport, theme, context, log);
+          } else {
+            await run([tern, "shot", scriptFile, "--out", staging, "--flat", "--size", size, "--theme", theme], context, log);
+          }
           const captures = await publishCaptures(staging, output, script, theme);
           await Bun.write(
             join(output, `manifest-${theme}.json`),

@@ -2,10 +2,10 @@ shot list-page
 # expect-layout roadmap-console-layout-list
 wait 1000
 click ".roadmap-console-layout-list .sf-item:nth-child(2)"
-shot __settle-detail
+settle .roadmap-console-layout-panes.roadmap-console-layout-show-detail .roadmap-console-layout-back button
 shot detail-page
 # expect-layout roadmap-console-layout-back
 click ".roadmap-console-layout-back button"
-shot __settle-back
+settle .roadmap-console-layout-panes:not(.roadmap-console-layout-show-detail) .sf-item.sel
 shot back-to-list
 # expect-layout roadmap-console-layout-list

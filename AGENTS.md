@@ -436,9 +436,12 @@ Tern 0.9.31:
 - With `tern` and `omp` on PATH, run `bun run tern:shot snippets` to capture the
   working-tree plugin in an isolated desktop and 390×844 touch session. The
   harness loads scripts from `tern-scenarios/<plugin>/` and writes PNGs and layout
-  JSON to `.tern-shots/`. Use `run "/snippets"`, then `shot NAME`,
-  to capture a slash-command sheet. See `bun run tern:shot --help` for device
-  selection and fixtures. Scenarios that require a model reply are out of scope.
+  JSON to `.tern-shots/`. For asynchronously updated native views, use
+  `settle SELECTOR` after input to wait for the visible expected state, then
+  `shot NAME`. To submit a bare slash command whose autocomplete is open,
+  use `type "/roadmap"`, `settle .sf-item.sel`, `key Escape`, and `key Enter`.
+  See `bun run tern:shot --help` for device selection and fixtures. Scenarios
+  that require a model reply are out of scope.
 
 On macOS `TMPDIR` is under the `/var` symlink, so Atlas refuses the temporary
 session directories in `src/omo-prometheus-execution.test.ts`; run the suite

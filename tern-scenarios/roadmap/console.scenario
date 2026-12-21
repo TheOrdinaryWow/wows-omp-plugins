@@ -1,6 +1,8 @@
+click .sf-editor
 type "/roadmap"
-wait 400
-wait 1000
-click "[data-role='omp.composer.send']"
+settle .sf-item.sel
+key Escape
+key Enter
+settle .roadmap-console-layout
 shot console
 # expect-layout roadmap-console-layout
