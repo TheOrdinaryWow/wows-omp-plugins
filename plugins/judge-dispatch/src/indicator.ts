@@ -1,8 +1,8 @@
 import type { ExtensionAPI, ExtensionContext } from "@oh-my-pi/pi-coding-agent";
-import { truncate } from "@oh-my-pi/pi-tui/text/width";
 
 import { ESCALATE_LINE } from "#src/escalation.ts";
 import type { ParsedTaskRoute, RouteChoice, RouteOutcome } from "#src/routing.ts";
+import { h, kv, span } from "#src/tsp.ts";
 
 /** Transcript records written by 0.4.0 and earlier; sessions that hold them must still render them and keep them from the model. */
 const LEGACY_ROUTE_MESSAGE = "wows-omp-judge-dispatch.route";
@@ -78,14 +78,36 @@ export function showRouteOutcomes(
   if (lines.length > 0) showRoutingStatus(pi, ctx, lines.join(" ; "));
 }
 
+function legacyRouteCard(content: string) {
+  const text = singleLine(content).replace(/^judge-dispatch\s+/u, "");
+  const rows = text.split(" ; ").map((line) => {
+    const [, item, role, score, effort] = line.match(/^(?:#(\d+) )?([\w-]+(?: → [\w-]+)?)(?: \(([\d.]+)\))?(?: · (effort .+))?$/u) ?? [];
+    const outcome = [role?.includes(" → ") ? `Rerouted${score ? ` (${score})` : ""}` : undefined, effort].filter(Boolean).join(" · ");
+    return h(
+      "section",
+      item ? { head: `Task #${item}` } : {},
+      kv([
+        ["Role", role],
+        ["Provider / model", "Not recorded"],
+        ["Outcome", role ? outcome || "Not recorded" : line],
+      ]),
+    );
+  });
+  return h("card", { head: [span("Judge dispatch route", "strong")], role: "judge-dispatch.route" }, ...rows);
+}
+
 export function registerLegacyRouteRecords(pi: ExtensionAPI): void {
   try {
     pi.on("context", (event) => ({
       messages: event.messages.filter((message) => message.role !== "custom" || message.customType !== LEGACY_ROUTE_MESSAGE),
     }));
-    pi.registerMessageRenderer(LEGACY_ROUTE_MESSAGE, (message, _options, theme) => ({
-      render: (width) => [theme.fg("dim", truncate(singleLine(message.content), width))],
-    }));
+    pi.registerMessageRenderer(LEGACY_ROUTE_MESSAGE, (message) => {
+      const content =
+        typeof message.content === "string"
+          ? message.content
+          : message.content.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n");
+      return legacyRouteCard(content);
+    });
   } catch (error) {
     pi.logger.warn("judge-dispatch legacy route records unavailable", { error: String(error) });
   }

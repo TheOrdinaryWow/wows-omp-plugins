@@ -101,4 +101,4 @@ Children started through `eval.agent()` or `workpool()` are not routed, because 
 
 ## State
 
-The plugin saves no routing state in the session and publishes no plugin-state snapshot. Pending tiers and thinking steps, and retry and escalation records, live only in the current process; they are lost on restart. Stored settings the manifest no longer declares are ignored, with a warning once per session that points to `modelTiers`. Older transcript records are still rendered and filtered.
+The plugin saves no routing state in the session and publishes no plugin-state snapshot. Pending tiers and thinking steps, and retry and escalation records, live only in the current process; they are lost on restart. Stored settings the manifest no longer declares are ignored, with a warning once per session that points to `modelTiers`. Older transcript records render as structured route cards and are filtered from model context. Records from 0.4.0 and earlier did not store provider/model or child identities, so their cards cannot link to a child.

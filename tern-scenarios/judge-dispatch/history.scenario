@@ -1,0 +1,4 @@
+run "/legacy-route-fixture"
+wait 1200
+shot legacy-route
+# expect-layout div.sf-kv-item
