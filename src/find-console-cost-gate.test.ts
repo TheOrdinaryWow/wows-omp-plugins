@@ -120,7 +120,7 @@ function exerciseCostGate(mode: "capped-main" | "capped-sub" | "no-session" | "r
       await rm(cwd, { recursive: true, force: true });
     }
   `;
-  const result = Bun.spawnSync([process.execPath, "-e", script], { cwd: join(import.meta.dir, ".."), timeout: 10000 });
+  const result = Bun.spawnSync([process.execPath, "-e", script], { cwd: join(import.meta.dir, ".."), env: process.env, timeout: 10000 });
   expect({ exitCode: result.exitCode, stderr: new TextDecoder().decode(result.stderr) }).toMatchObject({ exitCode: 0 });
   return JSON.parse(new TextDecoder().decode(result.stdout));
 }

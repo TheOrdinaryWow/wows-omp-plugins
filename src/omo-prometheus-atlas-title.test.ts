@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { type AtlasTitleSession, retitleForAtlas } from "../plugins/omo-prometheus/src/atlas-title.ts";
 
 const hostTitlePrompt = await readFile(
-  join(dirname(fileURLToPath(import.meta.resolve("@oh-my-pi/pi-coding-agent"))), "prompts/system/title-system.md"),
+  join(dirname(fileURLToPath(import.meta.resolve("@oh-my-pi/pi-coding-agent/config/settings"))), "../prompts/system/title-system.md"),
   "utf8",
 );
 

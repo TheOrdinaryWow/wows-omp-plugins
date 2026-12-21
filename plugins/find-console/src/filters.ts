@@ -110,30 +110,32 @@ export function filteredFilesystem(
 
 /** An excluded explicit file is an empty, fully covered scope and never reaches the judge. */
 export function emptyCascade(): CascadeResult {
+  const stats = {
+    listed: 0,
+    judged: 0,
+    requests: 0,
+    failed: 0,
+    expired: 0,
+    unanswered: 0,
+    filesRead: 0,
+    filesVerified: 0,
+    fileBytes: 0,
+    inputTokens: 0,
+    outputTokens: 0,
+    cost: 0,
+    apiMs: 0,
+    windowsJudged: 0,
+    windowsPruned: 0,
+    mapCards: 0,
+    failures: [],
+  };
   return {
     hits: [],
     keywords: [],
     threshold: 0.2,
     coverage: "complete",
     lexicalFallback: [],
-    stats: {
-      listed: 0,
-      judged: 0,
-      requests: 0,
-      failed: 0,
-      unanswered: 0,
-      filesRead: 0,
-      filesVerified: 0,
-      fileBytes: 0,
-      inputTokens: 0,
-      outputTokens: 0,
-      cost: 0,
-      apiMs: 0,
-      windowsJudged: 0,
-      windowsPruned: 0,
-      mapCards: 0,
-      failures: [],
-    },
+    stats,
     ranking: { ranker: "judge", candidates: 0, read: [], judgeRequestsSaved: 0 },
   };
 }

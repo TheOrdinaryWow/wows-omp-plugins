@@ -62,7 +62,7 @@ The expected output is:
 `;
 // The host bundles this template without exporting it; render it exactly as the approval handoff does.
 const planModeApprovedPrompt = await readFile(
-  join(dirname(fileURLToPath(import.meta.resolve("@oh-my-pi/pi-coding-agent"))), "prompts/system/plan-mode-approved.md"),
+  join(dirname(fileURLToPath(import.meta.resolve("@oh-my-pi/pi-coding-agent/config/settings"))), "../prompts/system/plan-mode-approved.md"),
   "utf8",
 );
 const approvedHandoff = (planFilePath: string | undefined, planContent: string) =>
@@ -1345,7 +1345,10 @@ async function scenario(name: string, root: string): Promise<void> {
       context = `atlas_assignment: ${JSON.stringify({ planSha256: current.planSha256, rows: { T3: "another-attempt" } })}`;
     }
     const systemTemplate = await readFile(
-      join(dirname(fileURLToPath(import.meta.resolve("@oh-my-pi/pi-coding-agent"))), "prompts/system/subagent-system-prompt.md"),
+      join(
+        dirname(fileURLToPath(import.meta.resolve("@oh-my-pi/pi-coding-agent/config/settings"))),
+        "../prompts/system/subagent-system-prompt.md",
+      ),
       "utf8",
     );
     const init = {

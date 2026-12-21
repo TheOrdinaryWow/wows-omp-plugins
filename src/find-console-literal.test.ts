@@ -134,12 +134,31 @@ function runFailingJudgeCommand(hasUI: boolean, explicitUrlFile = false, timeout
       await rm(cwd, { recursive: true, force: true });
     }
   `;
-  const result = Bun.spawnSync([process.execPath, "-e", script], { cwd: join(import.meta.dir, ".."), timeout: 20000 });
+  const result = Bun.spawnSync([process.execPath, "-e", script], { cwd: join(import.meta.dir, ".."), env: process.env, timeout: 20000 });
   expect({ exitCode: result.exitCode, stderr: new TextDecoder().decode(result.stderr) }).toMatchObject({ exitCode: 0 });
   return JSON.parse(new TextDecoder().decode(result.stdout));
 }
 
 function literalReport(): ConsoleReport {
+  const stats = {
+    listed: 20,
+    judged: 0,
+    requests: 3,
+    failed: 3,
+    expired: 0,
+    unanswered: 0,
+    filesRead: 2,
+    filesVerified: 0,
+    fileBytes: 400,
+    inputTokens: 0,
+    outputTokens: 0,
+    cost: 0,
+    apiMs: 0,
+    windowsJudged: 0,
+    windowsPruned: 0,
+    mapCards: 0,
+    failures: ["naming: injected outage"],
+  };
   return {
     query: "where versions are bumped",
     keywords: ["versions"],
@@ -155,24 +174,7 @@ function literalReport(): ConsoleReport {
     elapsedMs: 900,
     cwd: "/project",
     scopePath: ".",
-    stats: {
-      listed: 20,
-      judged: 0,
-      requests: 3,
-      failed: 3,
-      unanswered: 0,
-      filesRead: 2,
-      filesVerified: 0,
-      fileBytes: 400,
-      inputTokens: 0,
-      outputTokens: 0,
-      cost: 0,
-      apiMs: 0,
-      windowsJudged: 0,
-      windowsPruned: 0,
-      mapCards: 0,
-      failures: ["naming: injected outage"],
-    },
+    stats,
   };
 }
 

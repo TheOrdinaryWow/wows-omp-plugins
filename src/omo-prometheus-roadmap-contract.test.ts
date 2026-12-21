@@ -301,7 +301,10 @@ async function scenario(name: string, root: string): Promise<void> {
     mode = false;
     await hook("session_start");
     const template = await readFile(
-      join(dirname(fileURLToPath(import.meta.resolve("@oh-my-pi/pi-coding-agent"))), "prompts/system/plan-mode-approved.md"),
+      join(
+        dirname(fileURLToPath(import.meta.resolve("@oh-my-pi/pi-coding-agent/config/settings"))),
+        "../prompts/system/plan-mode-approved.md",
+      ),
       "utf8",
     );
     await hook("before_agent_start", {

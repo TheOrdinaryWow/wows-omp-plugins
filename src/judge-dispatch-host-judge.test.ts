@@ -497,6 +497,7 @@ async function runIsolatedScenario(scenario: ChildScenario): Promise<ChildReport
     cmd: [process.execPath, THIS_FILE],
     cwd: isolationRoot,
     env: {
+      BUN_OPTIONS: process.env.BUN_OPTIONS,
       HOME: isolationRoot,
       XDG_CACHE_HOME: join(isolationRoot, ".xdg-cache"),
       XDG_CONFIG_HOME: join(isolationRoot, ".xdg-config"),

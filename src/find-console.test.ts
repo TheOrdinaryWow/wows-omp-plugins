@@ -51,6 +51,25 @@ const hit: FindHit = {
 };
 
 function report(extra: Partial<ConsoleReport> = {}): ConsoleReport {
+  const stats = {
+    listed: 200,
+    judged: 128,
+    requests: 12,
+    failed: 0,
+    expired: 0,
+    unanswered: 1,
+    filesRead: 20,
+    filesVerified: 20,
+    fileBytes: 1000,
+    inputTokens: 2000,
+    outputTokens: 100,
+    cost: 0.0123,
+    apiMs: 4000,
+    windowsJudged: 30,
+    windowsPruned: 5,
+    mapCards: 30,
+    failures: [],
+  };
   return {
     query: "where versions are bumped",
     keywords: ["versions"],
@@ -63,24 +82,7 @@ function report(extra: Partial<ConsoleReport> = {}): ConsoleReport {
     elapsedMs: 2000,
     cwd: "/project",
     scopePath: "plugins/",
-    stats: {
-      listed: 200,
-      judged: 128,
-      requests: 12,
-      failed: 0,
-      unanswered: 1,
-      filesRead: 20,
-      filesVerified: 20,
-      fileBytes: 1000,
-      inputTokens: 2000,
-      outputTokens: 100,
-      cost: 0.0123,
-      apiMs: 4000,
-      windowsJudged: 30,
-      windowsPruned: 5,
-      mapCards: 30,
-      failures: [],
-    },
+    stats,
     ...extra,
   };
 }
@@ -159,7 +161,7 @@ function billedRefinement(fallback: boolean): { cost: number; judgmentCost: numb
       ledger: ledger.map((event) => ({ stopReason: event.stopReason, cost: event.usage.cost.total })),
     }));
   `;
-  const result = Bun.spawnSync([process.execPath, "-e", script], { cwd: join(import.meta.dir, ".."), timeout: 5000 });
+  const result = Bun.spawnSync([process.execPath, "-e", script], { cwd: join(import.meta.dir, ".."), env: process.env, timeout: 5000 });
   expect(result.exitCode).toBe(0);
   return JSON.parse(new TextDecoder().decode(result.stdout));
 }

@@ -4,6 +4,12 @@ import { chmodSync, mkdtempSync, rmSync, statfsSync, writeFileSync } from "node:
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+// OMP 19.8's source SDK resolver redirects the shims' own imports to themselves unless they are loaded first.
+const hostRoot = new URL("./extensibility/", import.meta.resolve("@oh-my-pi/pi-coding-agent"));
+const hostShims = ["legacy-pi-ai-shim.ts", "legacy-pi-coding-agent-shim.ts"].map((name) => new URL(name, hostRoot).href);
+for (const shim of hostShims) await import(shim);
+process.env.BUN_OPTIONS = [process.env.BUN_OPTIONS, ...hostShims.map((shim) => `--preload=${shim}`)].filter(Boolean).join(" ");
+
 function executableTmpfsAvailable(): boolean {
   let directory: string | undefined;
   try {
