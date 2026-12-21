@@ -4,3 +4,7 @@ shot source
 click ".find-console-range-controls .sf-button:last-child"
 shot next-range
 # expect-layout find-console-range-controls
+click ".find-console-wrap .sf-menu-trigger"
+settle .sf-menu-item
+shot actions-menu
+# expect-layout sf-menu-item

@@ -208,6 +208,25 @@ function mount(build: () => UiNode, native = false): UiNode {
   }
 }
 
+test.each([60, 80, 120])("terminal results show every action and its shortcut at %i columns", (columns) => {
+  const reader = { read: async () => undefined } as unknown as PreviewReader;
+  const root = mount(() => new FindConsole(new FindResultsController(report(), reader, true), screen(columns, 36)).view());
+  const rows = frame(root, columns);
+  expect(rows).toHaveLength(36);
+  const actions = rows.slice(columns === 60 ? -3 : -2).join("\n");
+  for (const label of [
+    "[ Insert reference ⏎ ]",
+    "[ Send to agent S ]",
+    "[ Mark ␣ ]",
+    "[ Open in editor O ]",
+    "[ Search within results R ]",
+    "[ Recent searches H ]",
+    "[ Close ⎋ ]",
+  ]) {
+    expect(actions).toContain(label);
+  }
+});
+
 describe("loading presentation", () => {
   test("source loading reserves the native scroller extent and terminal frame height of loaded content", async () => {
     const reader = {

@@ -32,6 +32,7 @@ export const HALF_SCREEN = { overlay: true } as const;
 
 /** Below this width the list stacks above the preview instead of beside it. */
 const SPLIT_MIN_WIDTH = 96;
+const ACTIONS_WRAP_WIDTH = 76;
 /** A stacked preview shorter than this is hidden, leaving the list. */
 const STACKED_PREVIEW_MIN_ROWS = 6;
 /** The shortest terminal frame the console lays out. */
@@ -488,12 +489,12 @@ export class FindConsole {
         node: h("text", { key: "reasons", spans: [span(reasons.join(" "), "muted")], truncate: "end", lines: 1 }),
         rows: 1,
       });
-    parts.push({ node: this.#actions(), rows: 2 });
+    const narrow = width < ACTIONS_WRAP_WIDTH;
+    parts.push({ node: this.#actions(narrow), rows: narrow ? 3 : 2 });
     return parts;
   }
 
-  /** Action buttons in two rows; an unavailable one is dimmed and names why in its tooltip. */
-  #actions(): UiNode {
+  #actions(narrow: boolean): UiNode {
     const c = this.controller;
     const marked = c.state.marked.length;
     const button = (text: string, act: string, key: string, primary = false) => {
@@ -507,25 +508,21 @@ export class FindConsole {
         ...(reason ? { disabled: reason } : {}),
       });
     };
+    const row = (key: string, ...children: UiNode[]) => h("row", { key, gap: "sm", align: "center" }, children);
+    const insert = button("Insert reference", "insert", "enter", true);
+    const send = button(marked ? `Send ${marked} marked` : "Send to agent", "send", "s");
+    const mark = button(c.state.marked.includes(c.state.selected) ? "Unmark" : "Mark", "mark", "space");
+    const open = button("Open in editor", "open", "o");
+    const refine = button("Search within results", "refine", "r");
+    const history = button("Recent searches", "history", "h");
+    const spacer = h("spacer", { grow: 1, size: "none" });
+    const close = button("Close", "close", "escape");
     return h(
       "col",
       { key: "actions", gap: "none" },
-      h(
-        "row",
-        { key: "primary", gap: "sm", align: "center" },
-        button("Insert reference", "insert", "enter", true),
-        button(marked ? `Send ${marked} marked` : "Send to agent", "send", "s"),
-        button(c.state.marked.includes(c.state.selected) ? "Unmark" : "Mark", "mark", "space"),
-        button("Open in editor", "open", "o"),
-      ),
-      h(
-        "row",
-        { key: "secondary", gap: "sm", align: "center" },
-        button("Search within results", "refine", "r"),
-        button("Recent searches", "history", "h"),
-        h("spacer", { grow: 1, size: "none" }),
-        button("Close", "close", "escape"),
-      ),
+      narrow
+        ? [row("primary", insert, send, mark), row("secondary", open, refine), row("last", history, spacer, close)]
+        : [row("primary", insert, send, mark, open), row("secondary", refine, history, spacer, close)],
     );
   }
 
