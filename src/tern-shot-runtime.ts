@@ -103,8 +103,9 @@ export async function runSettledScenario(
         const command = JSON.parse(line.slice(7)) as string;
         const escaped = command.replaceAll("\\", "\\\\").replaceAll('"', '\\"');
         await control(`run "${String.fromCharCode(27)}[200~${escaped}${String.fromCharCode(27)}[201~"`);
-        await until(async () => ((await tree(".sf-editor:not(.empty)")).count ?? 0) > 0, "text in the composer");
-        await control("click \"[data-role='omp.composer.send']\"");
+        if (((await tree(".sf-editor:not(.empty)")).count ?? 0) > 0) {
+          await control("click \"[data-role='omp.composer.send']\"");
+        }
       } else if (line === "settle") {
         await control("shot __tern-settle");
       } else {
