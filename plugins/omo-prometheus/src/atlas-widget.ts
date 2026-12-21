@@ -1,4 +1,5 @@
 import { nativeRendering, onCleanup, signal, type UiNode } from "@oh-my-pi/pi-tui";
+import { installNativeStylesheet } from "@oh-my-pi/pi-tui/native/stylesheets";
 import { formatNumber } from "@oh-my-pi/pi-utils";
 import type { TspSpan } from "@oh-my-pi/pi-wire";
 
@@ -10,6 +11,10 @@ import { progressNode, singleLine } from "./atlas-menu.ts";
 
 /** Header plus row lines; the overflow notice takes the last row slot only when it hides two or more rows. */
 const MAX_LINES = 6;
+installNativeStylesheet(
+  "omo-prometheus-widget",
+  `@media (max-width: 560px) { [data-role='omo-prometheus.open-row'] { min-height: 44px; } }`,
+);
 
 /** Plain-text widget lines for hosts that only accept string-array widgets (RPC clients). */
 export function atlasWidgetLines({ detail, rows, runningChildren }: AtlasLiveSnapshot): string[] {
@@ -95,6 +100,7 @@ export function atlasWidgetView({ detail, rows, runningChildren }: AtlasLiveSnap
           open
             ? h("button", {
                 key: "open-row",
+                role: "omo-prometheus.open-row",
                 text: "Open row",
                 size: "sm",
                 variant: "quiet",

@@ -193,6 +193,14 @@ test("Atlas Dispatch tab clicks, plan clicks and buttons run the same actions as
   expect(pointer.actions.map((entry) => [entry.kind, entry.planId])).toEqual(kindsInOrder.map((kind) => [kind, south.plan.id]));
   expect(pointer.actions).toEqual(keys.actions);
 
+  expect(props(pointer.picker).items).toMatchObject([
+    { id: plan.plan.id, label: plan.plan.name },
+    { id: south.plan.id, label: south.plan.name, badges: [{ text: "Selected", tone: "accent" }] },
+  ]);
+  expect(props(pointer.picker).items).toEqual(props(keys.picker).items);
+  expect((props(pointer.picker).items as { badges?: unknown }[])[0]?.badges).toBeUndefined();
+  expect(props(pointer.picker).current).toBeUndefined();
+
   const opened = menu([plan, south]);
   send(opened.picker, { type: "activate", key: "picker", item: south.plan.id });
   expect(opened.actions).toEqual([]);
@@ -221,6 +229,20 @@ test("Atlas Dispatch tab clicks, plan clicks and buttons run the same actions as
   expect(searched.actions).toEqual([]);
 });
 
+test("Atlas Dispatch Escape clears a native search before closing the picker", () => {
+  const { picker, actions } = menu([plan, south]);
+  send(picker, { type: "select", key: "picker", item: south.plan.id });
+  picker.handlers.onKey?.(key("n", "n"));
+  picker.handlers.onKey?.(key("o", "o"));
+  picker.handlers.onKey?.(key("r", "r"));
+  expect(props(picker)).toMatchObject({ query: "nor", selected: plan.plan.id });
+  picker.handlers.onKey?.(key("escape"));
+  expect(actions).toEqual([]);
+  expect(props(picker)).toMatchObject({ query: "", selected: south.plan.id });
+  picker.handlers.onKey?.(key("escape"));
+  expect(actions).toMatchObject([{ kind: "cancel", query: "" }]);
+});
+
 test("Atlas plan view is a large sheet titled by the plan with toned rows, progress and the selected row", () => {
   const { root } = view();
   expect(root.kind).toBe("overlay");
@@ -232,6 +254,31 @@ test("Atlas plan view is a large sheet titled by the plan with toned rows, progr
   expect(kinds(root, "md").map((entry) => props(entry).text)).toEqual(["build is green", "The build passes"]);
   expect(find(root, "title")).toBeUndefined();
   expect(find(root, "body-scroll")?.kind).toBe("list");
+});
+
+test("Atlas exposes the distinct IDs of same-named plans in the shared Row and Timeline disclosure", () => {
+  const sibling = { ...south, plan: { ...south.plan, name: plan.plan.name } };
+  const first = view(plan);
+  const second = view(sibling);
+  expect(props(first.root).head).toBe(props(second.root).head);
+  expect(props(find(first.root, "plan-details"))).toMatchObject({ head: "Plan details", collapsed: true });
+  send(first.screen, { type: "toggle", key: "plan-details", collapsed: false });
+  second.screen.handlers.onKey?.(key("shift+i"));
+  for (const id of ["row", "timeline"]) {
+    for (const [inspector, planId] of [
+      [first, plan.plan.id],
+      [second, sibling.plan.id],
+    ] as const) {
+      send(inspector.screen, { type: "select", key: "view", item: id });
+      const details = find(inspector.root, "plan-details");
+      expect(props(details).collapsed).toBe(false);
+      const text = details?.children()[0];
+      expect(text?.kind).toBe("text");
+      expect(shown(text)).toContain(planId);
+    }
+  }
+  second.screen.handlers.onKey?.(key("shift+i"));
+  expect(props(find(second.root, "plan-details")).collapsed).toBe(true);
 });
 
 test("Atlas plan view keeps the whole body in Tern's scroller and forwards the scroll keys to it", () => {
@@ -302,6 +349,21 @@ test("Atlas plan view amended row shows the ruling in force with the approved te
   expect(body).toContain("User accepted 120 s");
   expect(body).toMatch(/Approved plan.*The build passes"/);
   expect(find(view().root, "rulings")).toBeUndefined();
+});
+
+test("Atlas plan Escape closes even with a row detail selected; Left and Backspace return to rows", () => {
+  const { root, screen, actions } = view();
+  for (const id of ["left", "backspace"]) {
+    send(screen, { type: "activate", key: "rows", item: "r1" });
+    expect(screen.handlers.onKey?.(key(id))).toBe(true);
+    expect(props(find(root, "panes")).class).not.toContain("show-detail");
+    expect(props(find(root, "rows")).selected).toBe("r1");
+    expect(screen.handlers.onKey?.(key(id))).toBe(false);
+  }
+  expect(actions).toEqual([]);
+  send(screen, { type: "activate", key: "rows", item: "r1" });
+  screen.handlers.onKey?.(key("escape"));
+  expect(actions).toEqual(["back"]);
 });
 
 test("Atlas plan view row clicks and view tabs change it exactly as the arrow and Tab keys", () => {

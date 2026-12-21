@@ -10,6 +10,7 @@ import {
   type UiEvent,
   type UiNode,
 } from "@oh-my-pi/pi-tui";
+import { installNativeStylesheet } from "@oh-my-pi/pi-tui/native/stylesheets";
 import { renderBlock } from "@oh-my-pi/pi-tui/term/render";
 import { padTo, truncate, visibleWidth } from "@oh-my-pi/pi-tui/text/width";
 import { currentTheme } from "@oh-my-pi/pi-tui/theme/runtime";
@@ -45,6 +46,13 @@ const LIST_ROWS = 8;
 const PREVIEW_ROWS = 10;
 const PLAN_ROLE = "omp.overlay.omoPrometheus.plan";
 const ternLayout = createTernLayout("omo-prometheus");
+installNativeStylesheet(
+  "omo-prometheus-plan-details",
+  `
+.sf-overlay.ph [data-role='omo-prometheus.plan-details'] > .sf-section-head { min-height: 44px; }
+[data-role='omo-prometheus.plan-id'] { user-select: text; -webkit-user-select: text; }
+`,
+);
 /** Menu buttons that act on the highlighted plan, as their keys do. */
 const MENU_PLAN_ACTIONS: readonly string[] = ["start", "resume", "inspect", "delete", "rename"] satisfies AtlasMenuAction["kind"][];
 const EMPTY_TEXT = "No plans in this view; press Tab for All";
@@ -301,7 +309,8 @@ export class AtlasMenu {
         this.#actOnSelected("start");
         return true;
       case "escape":
-        this.#act("cancel");
+        if (nativeRendering() && this.#query) this.#search("");
+        else this.#act("cancel");
         return true;
       case "up":
         this.#move(-1);
@@ -371,7 +380,11 @@ export class AtlasMenu {
         tabs: () => state().tabs,
         tab: () => state().filter,
         columns: [{ id: "count", format: "num", priority: 1 }],
-        items: () => state().visible.map((detail) => this.#item(detail)),
+        items: () => {
+          const { visible, current } = state();
+          const selectedId = nativeRendering() ? current?.plan.id : undefined;
+          return visible.map((detail) => this.#item(detail, detail.plan.id === selectedId));
+        },
         selected: () => state().current?.plan.id ?? null,
         total: () => state().total,
         empty: () => (state().query.trim() ? NO_MATCH_TEXT : EMPTY_TEXT),
@@ -410,7 +423,7 @@ export class AtlasMenu {
     ];
   }
 
-  #item(detail: AtlasPlanDetail): TspPickerItem {
+  #item(detail: AtlasPlanDetail, selected: boolean): TspPickerItem {
     const tone = statusColor(detail);
     return {
       id: detail.plan.id,
@@ -419,6 +432,7 @@ export class AtlasMenu {
         span(shortStatus(detail), tone),
         ...(nativeRendering() && detail.plan.cwd ? [span(` · ${basename(detail.plan.cwd)}`, "dim")] : []),
       ],
+      ...(selected ? { badges: [{ text: "Selected", tone: "accent" }] } : {}),
       tone,
       title: detail.plan.cwd || "Workspace unavailable",
       facts: { count: detail.total ? `${detail.done}/${detail.total}` : "—" },
@@ -526,6 +540,7 @@ export class AtlasPlanView {
   #liveSnapshot?: AtlasLiveSnapshot;
   #unsubscribe?: () => void;
   #timeline = false;
+  #showPlanDetails = false;
   #showDetail = false;
   #evidenceFirst = false;
   /** Rows the terminal body painted last, for clamping scroll keys. */
@@ -695,9 +710,15 @@ export class AtlasPlanView {
     this.#message = "";
     switch (key.id) {
       case "escape":
-      case "left":
         this.#leave("back");
         break;
+      case "left":
+      case "backspace":
+        if (nativeRendering()) {
+          if (!this.#showDetail) return false;
+          this.#backToRows();
+        } else if (key.id === "left") this.#leave("back");
+        return true;
       case "tab":
         this.#timeline = !this.#timeline;
         if (nativeRendering()) this.#showDetail = true;
@@ -727,6 +748,9 @@ export class AtlasPlanView {
       case "space":
       case "right":
         if (!this.#timeline) this.#toggleOutput();
+        break;
+      case "shift+i":
+        if (nativeRendering()) this.#showPlanDetails = !this.#showPlanDetails;
         break;
       case "shift+x":
         if (this.mode === "active") this.#leave("exit");
@@ -765,9 +789,13 @@ export class AtlasPlanView {
           this.#showDetail = true;
         }
       }
-    } else if (event.type === "toggle" && leafKey(event.key) === "output") {
-      const item = this.#row();
-      if (item && this.#expanded.has(item.id) === event.collapsed) this.#toggleOutput();
+    } else if (event.type === "toggle") {
+      const key = leafKey(event.key);
+      if (key === "plan-details") this.#showPlanDetails = !event.collapsed;
+      else if (key === "output") {
+        const item = this.#row();
+        if (item && this.#expanded.has(item.id) === event.collapsed) this.#toggleOutput();
+      }
     }
     this.#changed();
   }
@@ -832,6 +860,22 @@ export class AtlasPlanView {
       this.#viewTabs(true),
       progressNode(detail.done, detail.total, `${detail.done}/${detail.total} rows done · ${this.#running()} running`),
       textLine([...status, span(` · ${detail.plan.cwd || "Workspace unavailable"}`, "muted")]),
+      h(
+        "section",
+        {
+          key: "plan-details",
+          role: "omo-prometheus.plan-details",
+          head: "Plan details",
+          title: "Show plan ID (Shift+I)",
+          collapsible: true,
+          collapsed: !this.#showPlanDetails,
+        },
+        h("text", {
+          role: "omo-prometheus.plan-id",
+          spans: [span("Plan ID ", "muted"), span(detail.plan.id, "code")],
+          wrap: "char",
+        }),
+      ),
       detail.rulings?.length
         ? h("text", {
             key: "rulings",
@@ -847,14 +891,16 @@ export class AtlasPlanView {
         list: this.#sidebar(true, 0, 0),
         detail: this.#body(true, 0),
         showDetail: this.#showDetail,
-        onBack: () => {
-          this.#showDetail = false;
-          this.#timeline = false;
-          this.#changed();
-        },
+        onBack: () => this.#backToRows(),
         actions: [actions, h("button", { key: "close", text: "Close", variant: "quiet", actions: { click: "back" } })],
       }),
     ];
+  }
+
+  #backToRows(): void {
+    this.#showDetail = false;
+    this.#timeline = false;
+    this.#changed();
   }
 
   #viewTabs(native: boolean): UiNode {

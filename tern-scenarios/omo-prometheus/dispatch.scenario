@@ -2,3 +2,20 @@ submit "/atlas"
 settle .pk-row
 shot picker
 # expect-layout picker
+tap .pk-row[id^='pk-receipt-formatting--']
+settle .pk-row.sel[id^='pk-receipt-formatting--'] .pk-badge
+settle .pk-btn.primary[data-v='inspect']
+shot selected
+# expect-layout pk-badge
+tap .pk-btn.primary[data-v='inspect']
+settle-gone .pk-row
+settle .omo-prometheus-console-layout-actions > button.accent
+tap [data-role='omo-prometheus.plan-details'] > .sf-section-head
+settle [data-role='omo-prometheus.plan-id']
+shot inspected
+# expect-layout sf-section.collapsible
+# expect-layout sf-button.accent
+tap .omo-prometheus-console-layout-actions > button.quiet
+settle .pk-row.sel[id^='pk-receipt-formatting--'] .pk-badge
+shot returned
+# expect-layout pk-badge

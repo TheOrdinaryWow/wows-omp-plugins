@@ -1,3 +1,9 @@
-wait 500
+settle [data-role='omo-prometheus.open-row']
 shot widget
 # expect-layout sf-button.sm.quiet
+tap [data-role='omo-prometheus.open-row']
+settle .omo-prometheus-console-layout-detail
+settle .omo-prometheus-console-layout-actions > button.quiet
+settle-gone .omo-prometheus-console-layout-actions > :is(button:not(.quiet), .sf-menu)
+shot row-inspection
+# expect-layout omo-prometheus-console-layout-detail
