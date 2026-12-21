@@ -94,7 +94,7 @@ The terminal console, the Tern sheet and the RPC/ACP selector list them after th
 - The cascade uses the session's `find.timeoutMs` wall-clock budget, just as the built-in `find` tool does. The budget starts after translation and scope resolution and ends with the cascade. The host divides it among lexical scanning, ranking and verification. Coverage reports an incomplete lexical scan or search deadline even when zero judge requests failed.
 - The progress view, `/find --cancel`, a session switch or shutdown can cancel the command, including translation and range refinement.
 - Exactly zero costs display as `$0`; tiny non-zero costs display as `<$0.0001` instead of rounding to zero.
-- In Tern, long paths appear in row tooltips with the file name first, and the footer reports hits, cost, wall time and search accounting.
+- In Tern, long paths appear in row tooltips with the file name first, and the footer reports hits, cost, wall time and search accounting. Narrow native results use the shared list/detail navigation. Results, Source and Ranges are separate pages with a visible Back control. Insert reference is the primary detail action, while marking, sending, opening, refining and history stay in More actions. Source code keeps unwrapped long lines for horizontal scrolling.
 
 ## Without the terminal UI
 

@@ -1,0 +1,6 @@
+settle .find-console-range-controls
+shot source
+# expect-layout find-console-range-controls
+click ".find-console-range-controls .sf-button:last-child"
+shot next-range
+# expect-layout find-console-range-controls

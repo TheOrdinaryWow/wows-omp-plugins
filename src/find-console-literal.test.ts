@@ -3,7 +3,7 @@ import { join } from "node:path";
 
 import { initTheme } from "@oh-my-pi/pi-coding-agent";
 import { createRoot, setNativeRenderingForTest, type UiEvent, type UiNode } from "@oh-my-pi/pi-tui";
-import { bubbleEvent, pathTo } from "@oh-my-pi/pi-tui/dispatch";
+import { bubbleEvent, bubbleKey, pathTo } from "@oh-my-pi/pi-tui/dispatch";
 import { staticEnvironment } from "@oh-my-pi/pi-tui/term/paint";
 import { describeTree } from "@oh-my-pi/pi-tui/testing/corpus";
 import { createTestTerminal } from "@oh-my-pi/pi-tui/testing/terminal";
@@ -337,8 +337,11 @@ describe("literal keyword fallback when every judge request failed", () => {
     const actions: string[] = [];
     controller.onAction = (result) => actions.push(result.action);
     send(nodeAt(sheet, "literal", "literal-1"), { type: "activate", key: "literal", item: "literal-1" });
-    send(nodeAt(sheet, "actions", "open"), { type: "action", key: "actions/open", act: "open", mods: [] });
-    expect(actions).toEqual(["insert", "open"]);
+    expect(actions).toEqual([]);
+    send(nodeAt(sheet, "actions", "insert"), { type: "action", key: "actions/insert", act: "insert", mods: [] });
+    send(nodeAt(sheet, "actions", "more"), { type: "action", key: "actions/more", act: "open", mods: [] });
+    expect(bubbleKey(pathTo([sheet], nodeAt(sheet, "literal", "literal-1")), { id: "enter", kind: "press", raw: "" })).toBe(true);
+    expect(actions).toEqual(["insert", "open", "insert"]);
   });
 });
 

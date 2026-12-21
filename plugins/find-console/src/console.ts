@@ -1,12 +1,15 @@
 import type { ExtensionUiHost } from "@oh-my-pi/pi-coding-agent";
+import type { FindRange } from "@oh-my-pi/pi-coding-agent/tools/details/find";
 import { getLanguageFromPath } from "@oh-my-pi/pi-coding-agent/utils/lang-from-path";
 import { type JSXNode, type KeyEvent, nativeRendering, type ScrollRequest, signal, type UiNode, untrack } from "@oh-my-pi/pi-tui";
-import { truncate, wrap } from "@oh-my-pi/pi-tui/text/width";
+import { installNativeStylesheet } from "@oh-my-pi/pi-tui/native/stylesheets";
+import { wrap } from "@oh-my-pi/pi-tui/text/width";
 import type { TspSpan, TspText } from "@oh-my-pi/pi-wire";
 
 import type { ConsoleAction, FindResultsController } from "#src/controller.ts";
 import type { PreviewSource } from "#src/preview.ts";
 import { bestRanges, countLabel, emptyResult, LITERAL_GROUP, scoreGauge } from "#src/results.ts";
+import { createTernLayout } from "#src/tern-layout.ts";
 import { h, span } from "#src/tsp.ts";
 import {
   anchorTop,
@@ -33,18 +36,34 @@ const SPLIT_MIN_WIDTH = 96;
 const STACKED_PREVIEW_MIN_ROWS = 6;
 /** The shortest terminal frame the console lays out. */
 const MIN_ROWS = 12;
-/**
- * Height of the native source scroller in text lines, loaded or not: a fixed extent keeps the centered
- * sheet from jumping between hits and keeps the whole sheet inside the window (so revealing a range
- * scrolls only the source, never the sheet); the full file scrolls inside it.
- */
-const NATIVE_SOURCE_ROWS = 16;
-/** The same extent as the list's own scroll cap: a Tern list row is two text lines tall. */
-const NATIVE_SCROLLER_LIST_ROWS = NATIVE_SOURCE_ROWS / 2;
-/** Rows a native sidebar list shows before it scrolls. */
+const NATIVE_SOURCE_LIST_ROWS = 8;
 const NATIVE_LIST_ROWS = 6;
-/** Horizontal excerpt budget leaves room for the line-number gutter and a visible ellipsis in the native split pane. */
-const NATIVE_SOURCE_COLUMNS = 64;
+const ternLayout = createTernLayout("find-console");
+installNativeStylesheet(
+  "find-console-results",
+  `
+.find-console-results { container: find-console-results / inline-size; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.find-console-page-switch { display: none; }
+.find-console-wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.find-console-detail { display: flex; flex: 1; flex-direction: column; gap: 8px; min-width: 0; min-height: 0; overflow: hidden; }
+.find-console-console-layout-actions > .find-console-console-layout-detail-actions { order: -1; }
+.find-console-list-content { min-height: 0; overflow-y: auto; }
+.find-console-detail > [data-role="find-console.source"] { flex: 1; min-height: 0; overflow: hidden; }
+.find-console-detail > [data-role="find-console.source"] > .sf-list-scroll { max-height: 100%; min-height: 0; overflow-y: auto; }
+.find-console-detail-switch { display: flex; }
+.find-console-range-controls { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.find-console-range-controls > .sf-text:first-child { flex: 1 1 100%; }
+.find-console-insert { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+@container find-console-results (width < 560px) {
+  .find-console-page-switch { display: flex; }
+  .find-console-detail-switch { display: none; }
+  .find-console-results .sf-button { min-height: 44px; }
+  .find-console-detail > .sf-text { flex-shrink: 0; }
+}
+`,
+);
+
+type NativePage = "results" | "source" | "ranges";
 
 type ListName = "hit" | "literal" | "range";
 
@@ -86,8 +105,8 @@ export class FindConsole {
   #mountedFocus = 0;
   /** PgUp/PgDn forwarded to the native scroller. */
   #nativeScroll: ScrollRequest | undefined;
-  /** Native block texts of the loaded source, tab-expanded and clipped, by line span. */
-  #blocks: { source: PreviewSource; texts: Map<string, { text: string; clipped: boolean }> } | undefined;
+  #nativePage: NativePage = "results";
+  #blocks: { source: PreviewSource; texts: Map<string, string> } | undefined;
 
   constructor(
     readonly controller: FindResultsController,
@@ -108,21 +127,17 @@ export class FindConsole {
       "col",
       {
         gap: native ? "sm" : "none",
-        ...(native
-          ? {
-              min: () => ({ h: `${this.#sheetRows()}lines` as const }),
-              max: () => ({ h: `${this.#sheetRows()}lines` as const }),
-            }
-          : {}),
+        ...(native ? { min: { w: 0, h: 0 } } : {}),
         onKey: (key) => this.key(key),
-        onSelect: (item) => this.pick(item, false),
-        onActivate: (item) => this.pick(item, true),
+        onSelect: (item) => this.pick(item, false, native),
+        onActivate: (item) => this.pick(item, true, native),
         onAction: (act) => this.action(act),
       },
       () => {
         this.#revision();
+        if (native) return untrack(() => this.#native());
         const size = this.ui.size();
-        return untrack(() => this.#screen(size.columns, size.rows, native));
+        return untrack(() => this.#screen(size.columns, size.rows));
       },
     );
     if (!native) return screen;
@@ -131,10 +146,6 @@ export class FindConsole {
       { size: "lg", anchor: "center", modal: true, head: `Find: ${this.controller.queryLabel}`, role: "omp.overlay.find-console.results" },
       screen,
     );
-  }
-
-  #sheetRows(): number {
-    return Math.max(16, this.ui.size().rows - 8);
   }
 
   /** Keys run the controller's actions; returns whether the key was taken. */
@@ -196,17 +207,27 @@ export class FindConsole {
     }
   }
 
-  /** A click on a list row selects its hit, literal match or range; a double click (activate) also inserts it. */
-  pick(item: string, activate: boolean): void {
-    const separator = item.lastIndexOf("-");
-    const list = item.slice(0, separator);
-    const index = Number(item.slice(separator + 1));
-    if (!Number.isInteger(index) || index < 0) return;
-    if (list === "hit") this.controller.select(index);
-    else if (list === "literal") this.controller.select(this.controller.report.hits.length + index);
-    else if (list === "range") this.#chooseRange(index);
-    else return;
-    if (activate) this.controller.actions.insert();
+  pick(item: string, activate: boolean, native = false): void {
+    if (native && (item === "results" || item === "source" || item === "ranges")) {
+      this.#show(item);
+      return;
+    }
+    const match = /^(hit|literal|range)-(\d+)$/.exec(item);
+    if (!match) return;
+    const index = Number(match[2]);
+    if (!Number.isSafeInteger(index)) return;
+    const c = this.controller;
+    if (match[1] === "range") {
+      if (!c.selectedHit || index >= bestRanges(c.selectedHit).length) return;
+      this.#chooseRange(index);
+    } else {
+      const ranked = match[1] === "hit";
+      const count = ranked ? c.report.hits.length : c.report.lexicalFallback.length;
+      if (index >= count) return;
+      c.select(ranked ? index : c.report.hits.length + index);
+    }
+    if (native) this.#show("source");
+    else if (activate) c.actions.insert();
   }
 
   /** Buttons act like their keys. */
@@ -233,17 +254,117 @@ export class FindConsole {
     this.#top = clampTop(this.#top + delta * Math.max(1, this.#codeRows - 2), this.#codeRows, this.controller.previewLines);
     this.#changed();
   }
+  #show(page: NativePage): void {
+    if (this.#nativePage === page) return;
+    this.#nativePage = page;
+    this.#changed();
+  }
 
-  #screen(columns: number, terminalRows: number, native: boolean): JSXNode[] {
+  #native(): JSXNode[] {
+    const c = this.controller;
+    const hit = c.selectedHit;
+    const ranges = hit && !hit.literal && hit.scope === "ranges" ? bestRanges(hit) : [];
+    const page = this.#nativePage === "ranges" && !ranges.length ? "source" : this.#nativePage;
+    const tabs = (compact: boolean) =>
+      h("tabs", {
+        key: compact ? "mobile-pages" : "detail-pages",
+        aria: "Find views",
+        variant: "segmented",
+        active: compact ? page : page === "ranges" ? "ranges" : "source",
+        items: [
+          ...(compact ? [{ id: "results", label: "Results" }] : []),
+          { id: "source", label: "Source" },
+          ...(ranges.length ? [{ id: "ranges", label: "Ranges" }] : []),
+        ],
+      });
+    const detail = page === "ranges" && hit ? this.#rangeList(hit.rel, ranges).node : this.#preview(0, undefined).node;
+    const openReason = c.actionReason("open");
+    const actions = h(
+      "el",
+      { class: "find-console-wrap" },
+      h("menu", {
+        key: "more",
+        text: "More actions",
+        items: [
+          { id: "mark", label: c.state.marked.includes(c.state.selected) ? "Unmark" : "Mark", keys: ["space"] },
+          { id: "send", label: c.state.marked.length ? `Send ${c.state.marked.length} marked` : "Send to agent", keys: ["s"] },
+          { id: "open", label: "Open in editor", keys: ["o"], ...(openReason ? { disabled: openReason, detail: openReason } : {}) },
+          "-",
+          { id: "refine", label: "Search within results", keys: ["r"] },
+          { id: "history", label: "Recent searches", keys: ["h"] },
+        ],
+      }),
+      h("button", { key: "close", text: "Close", keys: ["escape"], actions: { click: "close" } }),
+    );
+    const insertReason = c.actionReason("insert");
+    const detailActions = h(
+      "el",
+      { class: "find-console-insert" },
+      h("button", {
+        key: "insert",
+        text: "Insert reference",
+        variant: "primary",
+        actions: { click: "insert" },
+        ...(insertReason ? { disabled: insertReason } : {}),
+      }),
+      insertReason ? h("text", { key: "insert-reason", spans: [span(insertReason, "muted")], wrap: "word" }) : undefined,
+    );
+    const layout = ternLayout({
+      list: h("el", { class: "find-console-list-content" }, this.#lists(0, undefined, false).node),
+      detail: h(
+        "el",
+        { class: "find-console-detail" },
+        ranges.length ? h("el", { class: "find-console-detail-switch" }, tabs(false)) : undefined,
+        detail,
+      ),
+      showDetail: page !== "results",
+      onBack: () => this.#show("results"),
+      actions,
+      detailActions,
+    });
+    return [
+      h("el", { class: "find-console-results" }, [
+        ...this.#head(0, true).map((part) => part.node),
+        h("el", { class: "find-console-page-switch" }, tabs(true)),
+        layout,
+        h(
+          "el",
+          { class: "find-console-wrap", key: "native-stats" },
+          h("badge", { text: c.cacheLabel, tone: cacheTone(c.report.cache) }),
+          h("text", { spans: [span(`cost ${c.costLabel}`, "muted")] }),
+          h("text", { spans: [span(c.runStats, "muted")], wrap: "word" }),
+        ),
+        c.message ? h("text", { key: "message", spans: [span(c.message, "warning")], wrap: "word" }) : undefined,
+      ]),
+    ];
+  }
+
+  #rangeList(rel: string, ranges: readonly FindRange[], rows?: number) {
+    return this.#list(
+      "range",
+      ranges.map((range) => ({
+        label: rangeLabel(range),
+        detail: range.snippet.trim(),
+        value: [span(range.p.toFixed(2), strength(range.p))],
+        tone: strength(range.p),
+        title: `${rel}${rangeLabel(range)} · ${range.p.toFixed(2)}\n${range.snippet.trim()}`,
+      })),
+      this.controller.state.range,
+      rows ?? 0,
+      rows !== undefined,
+    );
+  }
+
+  #screen(columns: number, terminalRows: number): JSXNode[] {
     const width = Math.max(20, columns);
     const height = Math.max(MIN_ROWS, this.halfScreen ? Math.floor(terminalRows / 2) : terminalRows);
-    const head = this.#head(width, native);
-    let foot = this.#foot(width, native);
+    const head = this.#head(width, false);
+    let foot = this.#foot(width);
     const chrome = (parts: readonly Part[]) => parts.reduce((sum, part) => sum + part.rows, 0);
     // Short terminals keep three body rows: the reasons line goes first.
-    if (!native && height - chrome(head) - chrome(foot) < 3) foot = this.#foot(width, native, false);
+    if (height - chrome(head) - chrome(foot) < 3) foot = this.#foot(width, false);
     const bodyRows = Math.max(3, height - chrome(head) - chrome(foot));
-    const body = native || width >= SPLIT_MIN_WIDTH ? this.#split(width, bodyRows, native) : this.#stacked(width, bodyRows);
+    const body = width >= SPLIT_MIN_WIDTH ? this.#split(width, bodyRows) : this.#stacked(width, bodyRows);
     return [...head.map((part) => part.node), body, ...foot.map((part) => part.node)];
   }
 
@@ -271,7 +392,9 @@ export class FindConsole {
           "row",
           { key: "query", gap: "md", align: "center" },
           h("text", {
-            spans: [span(c.queryLabel, "strong"), span(" in ", "muted"), span(report.scopePath ?? ".", "path")],
+            spans: native
+              ? [span("In ", "muted"), span(report.scopePath ?? ".", "path")]
+              : [span(c.queryLabel, "strong"), span(" in ", "muted"), span(report.scopePath ?? ".", "path")],
             grow: 1,
             truncate: "end",
             lines: 1,
@@ -306,7 +429,7 @@ export class FindConsole {
           key: "coverage",
           spans: [span(c.warning, "warning")],
           wrap: "word",
-          lines: 2,
+          ...(native ? {} : { lines: 2 }),
           ...(report.stats.failures.length ? { title: report.stats.failures.join("\n") } : {}),
         }),
         rows: wrappedRows(c.warning, width, 2),
@@ -331,7 +454,7 @@ export class FindConsole {
   }
 
   /** A rule, where the answers came from with the cost and counts, the last message, why actions are unavailable, and the actions. */
-  #foot(width: number, native: boolean, withReasons = true): Part[] {
+  #foot(width: number, withReasons = true): Part[] {
     const c = this.controller;
     const parts: Part[] = [
       { node: h("rule", { key: "foot-rule" }), rows: 1 },
@@ -355,7 +478,7 @@ export class FindConsole {
       const reason = c.actionReason(action);
       return reason ? [reason] : [];
     });
-    if (reasons.length && withReasons && !native)
+    if (reasons.length && withReasons)
       parts.push({
         node: h("text", { key: "reasons", spans: [span(reasons.join(" "), "muted")], truncate: "end", lines: 1 }),
         rows: 1,
@@ -402,33 +525,16 @@ export class FindConsole {
   }
 
   /** The lists beside the preview: a sidebar of `rows` terminal rows (natively a fixed-width column). */
-  #split(width: number, rows: number, native: boolean): UiNode {
+  #split(width: number, rows: number): UiNode {
     const sidebarWidth = Math.max(30, Math.min(52, Math.floor(width * 0.36)));
     const previewWidth = Math.max(10, width - sidebarWidth - 2);
-    const sidebar = this.#lists(sidebarWidth, native ? undefined : rows, true);
-    const preview = this.#preview(previewWidth, native ? undefined : rows);
+    const sidebar = this.#lists(sidebarWidth, rows, true);
+    const preview = this.#preview(previewWidth, rows);
     return h(
       "row",
-      {
-        key: "split",
-        gap: "md",
-        align: "start",
-        ...(native ? { grow: 1, shrink: 1, basis: 0, min: { h: 0 } } : {}),
-      },
-      h(
-        "col",
-        native
-          ? { key: "sidebar", gap: "none", shrink: 0, min: { w: "32ch" }, max: { w: "32ch" } }
-          : { key: "sidebar", gap: "none", shrink: 0, basis: sidebarWidth },
-        sidebar.node,
-        native ? undefined : filler(rows - sidebar.rows),
-      ),
-      h(
-        "col",
-        { key: "preview", gap: native ? "sm" : "none", grow: 1, shrink: 1, basis: 0, min: { w: 0 } },
-        preview.node,
-        native ? undefined : filler(rows - preview.rows),
-      ),
+      { key: "split", gap: "md", align: "start" },
+      h("col", { key: "sidebar", gap: "none", shrink: 0, basis: sidebarWidth }, sidebar.node, filler(rows - sidebar.rows)),
+      h("col", { key: "preview", gap: "none", grow: 1, shrink: 1, basis: 0, min: { w: 0 } }, preview.node, filler(rows - preview.rows)),
     );
   }
 
@@ -584,19 +690,7 @@ export class FindConsole {
       );
       used += 1;
     } else if (hit && rangeList) {
-      const list = this.#list(
-        "range",
-        rangeList.map((range) => ({
-          label: rangeLabel(range),
-          detail: range.snippet.trim(),
-          value: [span(range.p.toFixed(2), strength(range.p))],
-          tone: strength(range.p),
-          title: `${hit.rel}${rangeLabel(range)} · ${range.p.toFixed(2)}\n${range.snippet.trim()}`,
-        })),
-        c.state.range,
-        rangeRows,
-        rows !== undefined,
-      );
+      const list = this.#rangeList(hit.rel, rangeList, rangeRows);
       nodes.push(
         h(
           "col",
@@ -663,7 +757,7 @@ export class FindConsole {
       {
         key: name,
         selected: selected === undefined ? null : `${name}-${selected}`,
-        ...(windowed ? {} : { max: { lines: NATIVE_LIST_ROWS } }),
+        ...(windowed ? {} : { max: { lines: NATIVE_LIST_ROWS }, role: `find-console.${name}` }),
       },
       children,
     );
@@ -706,27 +800,36 @@ export class FindConsole {
               : h("badge", { text: UNRANKED, tone: "warning", title: "A literal keyword line; not semantically judged" }),
             h("text", { spans: [span(where, "dim")], shrink: 0 }),
           )
-        : h(
-            "row",
-            { key: "head", gap: "sm", align: "center" },
-            title,
-            h("button", {
-              key: "previous-range",
-              keys: ["left"],
-              aria: "Previous range",
-              title: "Previous range  ←",
-              actions: { click: "previous-range" },
-            }),
-            h("text", { spans: [span(`range ${count ? c.state.range + 1 : 0}/${count}`, "muted")], shrink: 0 }),
-            h("button", {
-              key: "next-range",
-              keys: ["right"],
-              aria: "Next range",
-              title: "Next range  →",
-              actions: { click: "next-range" },
-            }),
-            h("text", { spans: [span(where, "dim")], shrink: 0 }),
-          );
+        : rows === undefined
+          ? h(
+              "el",
+              { class: "find-console-range-controls" },
+              h("text", { spans: [span(hit.rel, "strong accent"), span(active ? rangeLabel(active) : "", "muted")], wrap: "word" }),
+              h("button", { key: "previous-range", text: "← Previous", actions: { click: "previous-range" }, aria: "Previous range" }),
+              h("text", { spans: [span(`range ${count ? c.state.range + 1 : 0}/${count}`, "muted")] }),
+              h("button", { key: "next-range", text: "Next →", actions: { click: "next-range" }, aria: "Next range" }),
+            )
+          : h(
+              "row",
+              { key: "head", gap: "sm", align: "center" },
+              title,
+              h("button", {
+                key: "previous-range",
+                keys: ["left"],
+                aria: "Previous range",
+                title: "Previous range  ←",
+                actions: { click: "previous-range" },
+              }),
+              h("text", { spans: [span(`range ${count ? c.state.range + 1 : 0}/${count}`, "muted")], shrink: 0 }),
+              h("button", {
+                key: "next-range",
+                keys: ["right"],
+                aria: "Next range",
+                title: "Next range  →",
+                actions: { click: "next-range" },
+              }),
+              h("text", { spans: [span(where, "dim")], shrink: 0 }),
+            );
     const score = active?.p ?? hit.contentScore;
     const facts = h(
       "row",
@@ -808,7 +911,6 @@ export class FindConsole {
     };
   }
 
-  /** The extent line and the source in a fixed-height scroller, its active block revealed. */
   #nativeSource(): { nodes: JSXNode[]; rows: number } {
     const c = this.controller;
     const hit = c.selectedHit;
@@ -831,7 +933,6 @@ export class FindConsole {
       return {
         nodes: [
           h("text", { key: "extent", spans: [span(source ? (whole ? "Whole file" : "Source") : "Loading…", "muted")] }),
-          // The same fixed extent as the loaded scroller, so the centered sheet cannot jump while sources load.
           this.#scroller(`state:${hit.rel}`, [h("text", { key: "note", spans: [span(note, tone)], wrap: "word" })]),
         ],
         rows: 0,
@@ -846,15 +947,12 @@ export class FindConsole {
     // A scroller added with the hit reveals its active block by placement; later range moves bump `n`.
     const reveal = this.#focus === this.#mountedFocus ? ("start" as const) : { at: "start" as const, n: this.#focus };
     const lang = getLanguageFromPath(hit.rel);
-    let clipped = false;
     const blocks = chunks.map((chunk, index) => {
-      const block = this.#blockText(source, window, chunk.start, chunk.end);
-      clipped ||= block.clipped;
       const marks = codeMarks(chunk.start, chunk.end, active, chunk.ranges);
       const holdsActive = active !== undefined && chunk.ranges.some((range) => range.start === active.start && range.end === active.end);
       return h("code", {
         key: `${chunk.start}`,
-        text: block.text,
+        text: this.#blockText(source, window, chunk.start, chunk.end),
         ...(lang ? { lang } : {}),
         start: chunk.start,
         numbers: true,
@@ -872,7 +970,7 @@ export class FindConsole {
       nodes: [
         h("text", {
           key: "extent",
-          spans: [span(`${extent} · scroll or PgUp/PgDn${clipped ? " · long lines end in …" : ""}`, "muted")],
+          spans: [span(extent, "muted")],
         }),
         this.#scroller(
           `source:${hit.rel}`,
@@ -883,27 +981,21 @@ export class FindConsole {
     };
   }
 
-  /** A fixed-height native scroller (a `list` capped at its height) holding source blocks or a status note. */
   #scroller(key: string, children: readonly UiNode[]): UiNode {
-    return h("list", { key, max: { lines: NATIVE_SCROLLER_LIST_ROWS }, min: { h: `${NATIVE_SOURCE_ROWS}lines` } }, children);
+    return h("list", { key, role: "find-console.source", max: { lines: NATIVE_SOURCE_LIST_ROWS } }, children);
   }
 
-  /** Lines `start…end` of the source as one block: tabs expanded, long lines clipped with an ellipsis. Cached per source. */
-  #blockText(source: PreviewSource, window: SourceWindow, start: number, end: number): { text: string; clipped: boolean } {
+  #blockText(source: PreviewSource, window: SourceWindow, start: number, end: number): string {
     if (this.#blocks?.source !== source) this.#blocks = { source, texts: new Map() };
     const id = `${start}-${end}`;
-    let block = this.#blocks.texts.get(id);
-    if (!block) {
-      let clipped = false;
-      const lines = window.lines.slice(start - window.start, end - window.start + 1).map((line) => {
-        const expanded = line.replaceAll("\t", "  ");
-        const shown = truncate(expanded, NATIVE_SOURCE_COLUMNS);
-        if (shown !== expanded) clipped = true;
-        return shown;
-      });
-      block = { text: lines.join("\n"), clipped };
-      this.#blocks.texts.set(id, block);
+    let text = this.#blocks.texts.get(id);
+    if (text === undefined) {
+      text = window.lines
+        .slice(start - window.start, end - window.start + 1)
+        .join("\n")
+        .replaceAll("\t", "  ");
+      this.#blocks.texts.set(id, text);
     }
-    return block;
+    return text;
   }
 }

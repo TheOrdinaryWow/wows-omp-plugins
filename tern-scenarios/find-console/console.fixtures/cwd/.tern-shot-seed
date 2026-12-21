@@ -1,0 +1,15 @@
+set -euo pipefail
+mkdir -p src
+{
+  printf 'export const implementation = "%s";\n' "$(printf '%0130d' 0 | tr 0 x)"
+  for line in $(seq 2 40); do
+    printf 'export const implementation%s = %s;\n' "$line" "$line"
+  done
+} > src/implementation.ts
+timeout 90s bun .fixture-judge.ts > "$TMPDIR/find-fixture-judge.log" 2>&1 &
+for attempt in $(seq 1 100); do
+  if test -f .fixture-judge-ready; then exit 0; fi
+  sleep 0.05
+done
+cat "$TMPDIR/find-fixture-judge.log" >&2
+exit 1

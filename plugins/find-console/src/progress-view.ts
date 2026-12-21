@@ -1,10 +1,23 @@
 import { type JSXNode, type KeyEvent, nativeRendering, signal, type UiNode, untrack } from "@oh-my-pi/pi-tui";
+import { installNativeStylesheet } from "@oh-my-pi/pi-tui/native/stylesheets";
 
 import type { FindProgressController } from "#src/controller.ts";
 import { h, span } from "#src/tsp.ts";
 
 /** A panel over the transcript: the search is a short wait, not a page of its own. */
 export const PROGRESS_OVERLAY = { overlay: true } as const;
+installNativeStylesheet(
+  "find-console-progress",
+  `
+[data-role="find-console.progress"] { container: find-console-progress / inline-size; min-width: 0; }
+[data-role="find-console.progress-status"] { flex-wrap: wrap; }
+@container find-console-progress (width < 400px) {
+  [data-role="find-console.progress-phases"] .sf-item-detail,
+  [data-role="find-console.progress-secondary"] { display: none; }
+  [data-role="find-console.progress-actions"] .sf-button { min-height: 44px; }
+}
+`,
+);
 
 /** Waits shorter than this keep a static status; longer ones earn an animated indicator. */
 const ANIMATE_AFTER_MS = 1000;
@@ -130,6 +143,7 @@ export class FindProgress {
     const panel = h(
       "col",
       {
+        ...(native ? { role: "find-console.progress" } : {}),
         gap: native ? "md" : "none",
         onKey: (key) => this.key(key),
         onAction: (act) => {
@@ -138,7 +152,7 @@ export class FindProgress {
       },
       () => {
         this.#revision();
-        return untrack(() => this.#panel());
+        return untrack(() => this.#panel(native));
       },
     );
     if (!native) return panel;
@@ -149,7 +163,7 @@ export class FindProgress {
     );
   }
 
-  #panel(): JSXNode[] {
+  #panel(native: boolean): JSXNode[] {
     const c = this.controller;
     const current = PHASES[this.#phase];
     const status = c.cancelled ? "Cancelling search…" : (current?.label ?? "Searching");
@@ -157,11 +171,13 @@ export class FindProgress {
       h("rule", { key: "title", label: [span("Find", "strong"), span(c.cancelled ? " · cancelling" : " · searching", "muted")] }),
       h(
         "row",
-        { key: "status", gap: "md", align: "center" },
+        { key: "status", gap: "md", align: "center", ...(native ? { role: "find-console.progress-status" } : {}) },
         this.#animate && !c.cancelled
           ? h("spinner", { key: "spinner", style: "dots", label: [span(status, "strong")] })
           : h("text", { key: "label", spans: [span(status, c.cancelled ? "warning" : "strong")] }),
-        h("text", { key: "query", spans: [span(c.query, "muted")], grow: 1, shrink: 1, truncate: "end", lines: 1 }),
+        native
+          ? h("spacer", { grow: 1, size: "none" })
+          : h("text", { key: "query", spans: [span(c.query, "muted")], grow: 1, shrink: 1, truncate: "end", lines: 1 }),
         h("elapsed", {
           key: "elapsed",
           age: Date.now() - this.#started,
@@ -171,7 +187,7 @@ export class FindProgress {
       ),
       h(
         "list",
-        { key: "phases", selected: current?.id ?? null },
+        { key: "phases", role: "find-console.progress-phases", selected: current?.id ?? null },
         PHASES.map((phase, index) => {
           const state = this.#state(index);
           const warned = this.#warnings.has(index);
@@ -199,10 +215,10 @@ export class FindProgress {
         ? h("text", { key: "cancelling", spans: [span("Waiting for in-flight judge requests to stop.", "warning")], wrap: "word" })
         : h(
             "row",
-            { key: "actions", gap: "sm", align: "center" },
+            { key: "actions", role: "find-console.progress-actions", gap: "sm", align: "center" },
             h("button", { key: "cancel", text: "Cancel search", keys: ["escape"], variant: "danger", actions: { click: "cancel" } }),
             h("spacer", { grow: 1, size: "none" }),
-            h("text", { spans: [span("No search deadline", "muted")] }),
+            h("text", { role: "find-console.progress-secondary", spans: [span("No search deadline", "muted")] }),
           ),
     ];
   }

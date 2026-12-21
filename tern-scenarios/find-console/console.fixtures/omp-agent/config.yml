@@ -1,0 +1,13 @@
+startup:
+  quiet: false
+  checkUpdate: false
+providers:
+  cacheWarming: off
+find:
+  timeoutMs: 60000
+enabledModels:
+  - openai/fixture-main
+  - typesafe/fixture-judge
+modelRoles:
+  default: openai/fixture-main
+  judge: typesafe/fixture-judge

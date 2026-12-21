@@ -1,0 +1,12 @@
+click ".find-console-console-layout-list .sf-item:nth-child(1)"
+settle .find-console-range-controls
+shot source-phone
+# expect-layout find-console-console-layout-back
+click ".find-console-range-controls .sf-button:last-child"
+settle .find-console-range-controls
+shot next-range
+# expect-layout find-console-range-controls
+click ".find-console-page-switch .sf-tab:nth-child(3)"
+settle [data-role="find-console.range"] .sf-item.sel
+shot ranges
+# expect-layout sf-item.sel

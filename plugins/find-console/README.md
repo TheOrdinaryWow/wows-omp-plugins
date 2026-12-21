@@ -76,7 +76,7 @@ Hits are ranked by score. Scores use the same strong, plausible and muted bands 
 | `h` | Pick a recent search and run it again. |
 | Esc, Ctrl+C | Close without sending anything. |
 
-By default the console fills the terminal. Set `uiMenu` to `half-screen` to keep the conversation visible above a smaller panel. Each action also has a button at the bottom of the console, showing its key. In [Tern](https://docs.stencil.so/tern/), the console opens as a large native sheet with the same buttons.
+By default the console fills the terminal. Set `uiMenu` to `half-screen` to keep the conversation visible above a smaller panel. Each action also has a button at the bottom of the console, showing its key. In [Tern](https://docs.stencil.so/tern/), the console opens as a native sheet. On narrow panes, choose Results, Source or Ranges, then use the labeled Back and Insert reference controls. Long source lines remain available through horizontal scrolling. Less frequent actions are grouped under More actions.
 
 ### Recent searches
 

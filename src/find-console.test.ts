@@ -216,7 +216,7 @@ describe("loading presentation", () => {
     const sheet = mount(() => new FindConsole(new FindResultsController(report(), reader, true), screen(120, 36)).view(), true);
     expect(sheet.kind).toBe("overlay");
     expect(sheet.props()).toMatchObject({ role: "omp.overlay.find-console.results", size: "lg", head: "Find: where versions are bumped" });
-    const scroller = () => described(sheet).find((node) => node.k === "list" && node.p?.min?.h === "16lines");
+    const scroller = () => described(sheet).find((node) => node.k === "list" && node.p?.role === "find-console.source");
     const loading = scroller();
     const full = mount(() => new FindConsole(new FindResultsController(report(), reader, true), screen(120, 36)).view());
     const half = mount(() => new FindConsole(new FindResultsController(report(), reader, true), screen(80, 36), true).view());
@@ -226,7 +226,8 @@ describe("loading presentation", () => {
     await Promise.resolve();
     const loaded = scroller();
     if (!loading || !loaded) throw new Error("source scroller missing");
-    expect(loading.p).toEqual(loaded.p);
+    expect(loading.p?.max).toEqual(loaded.p?.max);
+    expect(loaded.p?.min).toBeUndefined();
     const blocks = (loaded.c ?? []).filter((child) => child.k === "code");
     expect(blocks.map((block) => [block.p?.start, block.p?.text?.split("\n").length])).toEqual([
       [35, 2],
@@ -235,12 +236,9 @@ describe("loading presentation", () => {
     ]);
     expect(blocks.map((block) => block.reveal)).toEqual([undefined, "start", undefined]);
     expect(blocks.map((block) => block.p?.lang)).toEqual(["typescript", "typescript", "typescript"]);
-    for (const block of blocks) {
-      for (const line of block.p?.text?.split("\n") ?? []) {
-        expect(visibleWidth(line)).toBeLessThanOrEqual(64);
-        expect(line.endsWith("…")).toBe(true);
-      }
-    }
+    const sourceLines = blocks.flatMap((block) => block.p?.text?.split("\n") ?? []);
+    expect(sourceLines.some((line) => visibleWidth(line) > 64)).toBe(true);
+    expect(sourceLines.some((line) => line.endsWith("…"))).toBe(false);
     expect(frame(full, 120)).toHaveLength(36);
     expect(frame(half, 80)).toHaveLength(18);
     expect(frame(full, 120).join("\n")).toContain("*40 line 40");
