@@ -322,8 +322,9 @@ function sheet(
       ...(native ? { meta } : {}),
       ...handlers,
     },
-    h("col", { key: "screen", gap: "sm", ...(native ? { min: { h: 0 } } : { min: extent, max: extent }) }, view),
+    // omp's showHookCustom focuses the first child. A field nested there looks focused without receiving raw keys.
     native ? h("button", { key: "end", icon: "x", title: "Close", aria: "Close", variant: "quiet", onAction: close }) : undefined,
+    h("col", { key: "screen", gap: "sm", ...(native ? { min: { h: 0 } } : { min: extent, max: extent }) }, view),
   );
 }
 
@@ -334,6 +335,8 @@ export class AdrConsole {
   readonly #revision = signal(0);
   readonly #pane: Pane;
   readonly #sidebar: Sidebar;
+  readonly #searchInput: UiNode | undefined;
+  #searchKey: KeyEvent | undefined;
   #filter: AdrStatus | undefined;
   #query: string;
   #cursor: number;
@@ -358,6 +361,7 @@ export class AdrConsole {
     this.#showDetail = state.showDetail ?? false;
     this.#selectedId = state.selectedId;
     this.#message = message;
+    this.#searchInput = native ? this.#createSearchInput() : undefined;
     this.root = sheet(
       "omp.overlay.adr.console",
       PLUGIN,
@@ -408,6 +412,7 @@ export class AdrConsole {
     const next = visible[Math.max(0, Math.min(visible.length - 1, index))];
     if (!next || next.record.id === this.#current(visible).entry?.record.id) return;
     this.#selectedId = next.record.id;
+    this.#showDetail = false;
     this.#sidebar.moved();
   }
 
@@ -421,6 +426,7 @@ export class AdrConsole {
   }
 
   #finish(result: ConsoleResult): void {
+    if (result.kind === "close") this.#showDetail = false;
     this.done(result, this.#state());
   }
 
@@ -451,9 +457,13 @@ export class AdrConsole {
   }
 
   #escape(): void {
-    if (this.#pane.native && this.#showDetail) this.#showDetail = false;
-    else if (this.#query) this.#search("", 0);
+    if (this.#query) this.#search("", 0);
     else this.#finish({ kind: "close" });
+  }
+
+  #backToList(): void {
+    this.#showDetail = false;
+    this.#sidebar.moved();
   }
 
   #search(query: string, cursor: number): void {
@@ -477,16 +487,20 @@ export class AdrConsole {
   }
 
   #key(key: KeyEvent): boolean {
-    if (key.kind === "release") return false;
-    const letter = shiftLetter(key);
+    const inSearch = key === this.#searchKey;
+    this.#searchKey = undefined;
+    if (key.kind === "release" || (inSearch && (key.id === "home" || key.id === "end"))) return false;
+    const letter = inSearch ? undefined : shiftLetter(key);
     const global = GLOBAL_KEYS.find(([candidate]) => candidate === letter);
     const native = this.#pane.native;
     const typed = !native && !letter && (this.#query || key.text?.trim()) ? key.text : undefined;
     const known = ["escape", "shift+tab", "tab", "up", "down", "home", "end", "pageUp", "pageDown", "enter"].includes(key.id);
     const editing = !native && (key.id === "backspace" || typed !== undefined);
-    if (!known && !editing && (!letter || this.readOnly)) return false;
+    const back = native && !inSearch && this.#showDetail && (key.id === "left" || key.id === "backspace");
+    if (!known && !editing && !back && (!letter || this.readOnly)) return false;
     this.#message = undefined;
     if (key.id === "escape") this.#escape();
+    else if (back) this.#backToList();
     else if (key.id === "shift+tab") this.#cycle(-1);
     else if (key.id === "tab") this.#cycle(1);
     else if (key.id === "up") this.#select(this.#current().index - 1);
@@ -556,43 +570,54 @@ export class AdrConsole {
     );
   }
 
-  #nativeSearch(): UiNode[] {
-    return [
-      h("input", {
-        key: "search",
-        text: this.#query,
-        cursor: this.#cursor,
-        placeholder: "Search ADRs",
-        aria: "Search ADRs",
-        onEdit: ({ from, to, text, cursor, len }) => {
-          if (len !== this.#query.length) return;
-          this.#search(this.#query.slice(0, from) + text.replace(/\s/g, " ") + this.#query.slice(to), cursor);
-          this.#changed();
-        },
-        onKey: (key) => {
-          if (key.id !== "enter") return false;
-          this.#openDetail();
-          return true;
-        },
-      }),
-      h("menu", {
-        key: "status-filter",
-        text: `${this.#filter ? capitalize(this.#filter) : "All statuses"} (${this.#count(this.#filter)})`,
-        items: this.#filters().map((status) => ({
-          id: status ?? "all",
-          label: `${status ? capitalize(status) : "All statuses"} (${this.#count(status)})`,
-          radio: "status",
-          checked: this.#filter === status,
-        })),
-        onAction: (id) => {
-          const filter = this.#filters().find((status) => (status ?? "all") === id);
-          if (!filter && id !== "all") return;
-          this.#setFilter(filter);
-          this.#message = undefined;
-          this.#changed();
-        },
-      }),
-    ];
+  #createSearchInput(): UiNode {
+    return h("input", {
+      key: "search",
+      text: () => {
+        this.#revision();
+        return this.#query;
+      },
+      cursor: () => {
+        this.#revision();
+        return this.#cursor;
+      },
+      placeholder: "Search ADRs",
+      aria: "Search ADRs",
+      onEdit: ({ from, to, text, cursor, len }) => {
+        if (len !== this.#query.length) return;
+        this.#search(this.#query.slice(0, from) + text.replace(/\s/g, " ") + this.#query.slice(to), cursor);
+        this.#changed();
+      },
+      onKey: (key) => {
+        if (key.kind === "release") return false;
+        if (key.id !== "enter") {
+          this.#searchKey = key;
+          return false;
+        }
+        this.#openDetail();
+        return true;
+      },
+    });
+  }
+
+  #nativeFilter(): UiNode {
+    return h("menu", {
+      key: "status-filter",
+      text: `${this.#filter ? capitalize(this.#filter) : "All statuses"} (${this.#count(this.#filter)})`,
+      items: this.#filters().map((status) => ({
+        id: status ?? "all",
+        label: `${status ? capitalize(status) : "All statuses"} (${this.#count(status)})`,
+        radio: "status",
+        checked: this.#filter === status,
+      })),
+      onAction: (id) => {
+        const filter = this.#filters().find((status) => (status ?? "all") === id);
+        if (!filter && id !== "all") return;
+        this.#setFilter(filter);
+        this.#message = undefined;
+        this.#changed();
+      },
+    });
   }
 
   #content(entry: ConsoleEntry | undefined): PaneContent {
@@ -683,12 +708,11 @@ export class AdrConsole {
     const detail = this.#pane.node(this.#content(entry), rows);
     if (this.#pane.native) {
       const layout = ternLayout({
-        list: [...this.#nativeSearch(), sidebar],
+        list: [this.#searchInput, this.#nativeFilter(), sidebar],
         detail,
         showDetail: this.#showDetail && !!entry,
         onBack: () => {
-          this.#showDetail = false;
-          this.#sidebar.moved();
+          this.#backToList();
           this.#changed();
         },
         actions: this.readOnly

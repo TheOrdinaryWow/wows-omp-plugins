@@ -2,6 +2,13 @@ submit "/adr"
 settle .adr-console-layout
 shot console
 # expect-layout adr-console-layout
+click ".adr-console-layout-list .sf-input"
+settle .adr-console-layout-list .sf-input.focused
+type "ADR-0001"
+settle .adr-console-layout-list .sf-item.sel
+settle-gone .adr-console-layout-list .sf-item + .sf-item
+shot uppercase-search
+# expect-layout div.sf.sf-input
 click ".sf-ov-end button"
 settle-gone .adr-console-layout
 submit "/adr show ADR-0001"

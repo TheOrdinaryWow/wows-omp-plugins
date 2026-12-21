@@ -1,0 +1,12 @@
+click ".sf-card-body button.sf-button"
+settle .adr-console-layout-detail .sf-md
+shot linked-detail
+# expect-layout adr-console-layout-detail
+key Escape
+settle-gone .adr-console-layout
+submit "/adr"
+settle .adr-console-layout-list .sf-item:nth-child(2)
+click ".adr-console-layout-list .sf-item:nth-child(2)"
+settle .adr-console-layout-list .sf-item.sel:nth-child(2)
+key Escape
+settle-gone .adr-console-layout

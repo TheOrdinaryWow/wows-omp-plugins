@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 
-import { setNativeRenderingForTest, signal, type UiNode } from "@oh-my-pi/pi-tui";
+import { createSurface, setNativeRenderingForTest, signal, type UiNode } from "@oh-my-pi/pi-tui";
+import { NativeBackend } from "@oh-my-pi/pi-tui/native/backend";
 import type { TspSpan } from "@oh-my-pi/pi-wire";
 
 import { AdrConsole, AdrPreview, type ConsoleEntry, type ConsoleResult, type ConsoleState } from "../plugins/adr/src/console.ts";
@@ -51,13 +52,12 @@ const entries = [
   entry("ADR-0003", "superseded", ["note"], "Cache reads"),
 ];
 
-function mount(state: ConsoleState = { query: "" }, list = entries) {
+function mount(state: ConsoleState = { query: "" }, list = entries, readOnly = false) {
   const results: Array<{ result: ConsoleResult; state: ConsoleState }> = [];
-  const view = new AdrConsole(list, state, host, (result, next) => results.push({ result, state: next }));
+  const view = new AdrConsole(list, state, host, (result, next) => results.push({ result, state: next }), undefined, readOnly);
   return { view, results };
 }
 
-/** Every node of the current tree, depth first. */
 function nodes(root: UiNode): UiNode[] {
   return [root, ...root.children().flatMap(nodes)];
 }
@@ -165,6 +165,30 @@ test("clicks produce the same results as the keys", () => {
   expect(props(byKey(activated.view.root, "adrs")).selected).toBe("ADR-0003");
 });
 
+test("one Escape closes the unfiltered native console after clicking a decision", () => {
+  const { view, results } = mount();
+  select(view, "adrs", "ADR-0002", "activate");
+  expect(texts(view.root).join("\n")).toContain("Why ADR-0002");
+  press(view, "escape");
+  expect(results).toEqual([{ result: { kind: "close" }, state: { filter: undefined, query: "", selectedId: "ADR-0002" } }]);
+});
+
+test("one Escape closes the unfiltered read-only console opened from an ADR receipt", () => {
+  const { view, results } = mount({ query: "", selectedId: "ADR-0002", showDetail: true }, entries, true);
+  expect(texts(view.root).join("\n")).toContain("Why ADR-0002");
+  press(view, "escape");
+  expect(results).toEqual([{ result: { kind: "close" }, state: { filter: undefined, query: "", selectedId: "ADR-0002" } }]);
+});
+
+test.each(["left", "backspace"])("%s returns from native detail to the selected list row", (keyId) => {
+  const { view, results } = mount();
+  select(view, "adrs", "ADR-0002", "activate");
+  press(view, keyId);
+  expect(props(byKey(view.root, "panes")).class).not.toContain("show-detail");
+  expect(props(byKey(view.root, "adrs")).selected).toBe("ADR-0002");
+  expect(results).toEqual([]);
+});
+
 test("typing in the search field filters ADRs and Enter opens the matching record", () => {
   const { view, results } = mount();
   const search = byKey(view.root, "search");
@@ -174,6 +198,33 @@ test("typing in the search field filters ADRs and Enter opens the matching recor
   expect(props(byKey(view.root, "panes")).class).toContain("show-detail");
   expect(texts(view.root).join("\n")).toContain("Why ADR-0003");
   expect(results).toEqual([]);
+});
+
+test("focused native search accepts uppercase IDs and caret edits without opening a decision action", () => {
+  const { view, results } = mount({ query: "", selectedId: "ADR-0002" });
+  const surface = createSurface(() => ({ layer: view.root }));
+  const backend = new NativeBackend({ surface });
+  const send = (id: string, text?: string) => backend.dispatch({ type: "key", key: key(id, text) });
+  try {
+    surface.focus(byKey(view.root, "search")!);
+    for (const char of "ADR-0001") send(/[A-Z]/.test(char) ? `shift+${char.toLowerCase()}` : char, char);
+    expect(results).toEqual([]);
+    expect(props(byKey(view.root, "search")).text).toBe("ADR-0001");
+    expect(items(view.root, "adrs").map((row) => row.key())).toEqual(["ADR-0001"]);
+
+    send("home");
+    send("right");
+    send("backspace");
+    expect(props(byKey(view.root, "search")).text).toBe("DR-0001");
+    send("shift+a", "A");
+    send("end");
+    send("backspace");
+    expect(props(byKey(view.root, "search")).text).toBe("ADR-000");
+    expect(results).toEqual([]);
+  } finally {
+    backend.dispose();
+    surface.dispose();
+  }
 });
 
 test("a decision selected from a large native list keeps its path and actions reachable", () => {
