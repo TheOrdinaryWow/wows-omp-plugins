@@ -110,7 +110,7 @@ If the native goal returns `budget-limited` on resume, the plugin saves the loop
 
 In the terminal and in Tern, `ulw_loop` cards show the operation and current goal, goal state and a bounded list of criteria. Evidence and checkpoint cards report what changed; acquiring a goal is never shown as acceptance. Expand a card to see the **Model text**, the full receipt formatted for reading, folded in Tern and open in the terminal. Model-visible results are unchanged.
 
-`/ulw-loop status [goal] [criterion]` inspects the durable loop, including paused or unreadable state. Tern shows goal and criterion status with a drill-down into each criterion's evidence history. The terminal offers keyboard navigation, RPC and ACP show a text report in an editor, and headless sessions print the report in a displayed message. The view shows possible next actions as text. With extension links enabled, the terminal can also open `ulw:loop/<run-id>`, with optional `/goal/<goal-id>` and `/criterion/<criterion-id>` suffixes.
+`/ulw-loop status [goal] [criterion]` inspects the durable loop, including paused or unreadable state. Tern shows goal and criterion status with a drill-down into each criterion's evidence history. In Tern and the terminal, the arrow keys select a goal or criterion, Enter opens it, and Esc goes back or closes at the root. RPC and ACP show a text report in an editor, and headless sessions print the report in a displayed message. The view shows possible next actions as text. With extension links enabled, the terminal can also open `ulw:loop/<run-id>`, with optional `/goal/<goal-id>` and `/criterion/<criterion-id>` suffixes.
 
 ## Research procedure
 

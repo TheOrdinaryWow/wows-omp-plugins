@@ -1,7 +1,8 @@
 import type { ExtensionContext, ExtensionCustomFactory } from "@oh-my-pi/pi-coding-agent";
 import { createRoot, type KeyEvent, nativeRendering, signal } from "@oh-my-pi/pi-tui";
+import { installNativeStylesheet } from "@oh-my-pi/pi-tui/native/stylesheets";
 import { truncate, wrap } from "@oh-my-pi/pi-tui/text/width";
-import type { TspChecklistItem, TspTone } from "@oh-my-pi/pi-wire";
+import type { TspTone } from "@oh-my-pi/pi-wire";
 
 import { h, kv, span } from "#src/tsp.ts";
 import { latestCapture } from "#src/ulw-loop-evidence.ts";
@@ -35,7 +36,11 @@ function criterionStatus(view: LoopInspection, goal: LoopGoal, criterion: LoopCr
   return capture.status;
 }
 
-const CHECKLIST: Partial<Record<string, TspChecklistItem["status"]>> = { pending: "pending", pass: "done", blocked: "blocked" };
+installNativeStylesheet(
+  "omo-ultrawork-status",
+  `@media (max-width: 480px) { .sf-button[data-role^="omo-ultrawork."] { min-height: 44px; min-width: 44px; } }`,
+);
+
 const TONES: Partial<Record<string, TspTone>> = {
   complete: "success",
   pass: "success",
@@ -53,7 +58,7 @@ const statusLabel = (status: string) => status.replaceAll("_", " ");
 const statusBadge = (status: string) => h("badge", { text: statusLabel(status), tone: TONES[status] ?? "muted" });
 const text = (value: string, style?: string) => h("text", { spans: [span(value, style)], wrap: "word" });
 const button = (label: string, role: string, run: () => void, keys?: string[]) =>
-  h("button", { text: label, role: `omo-ultrawork.${role}`, onAction: run, keys });
+  h("button", { text: label, role: `omo-ultrawork.${role}`, size: "md", onAction: run, keys });
 
 export function inspectionText(view: LoopInspection, goal?: LoopGoal, criterion?: LoopCriterion): string {
   const { state } = view;
@@ -98,9 +103,23 @@ export async function showLoopInspection(ctx: ExtensionContext, view: LoopInspec
   const build: ExtensionCustomFactory<void> = (ui, _theme, _keys, done) => {
     const native = nativeRendering();
     const selection = signal({ goal, criterion });
-    const goalList = { page: signal(0), cursor: signal(Math.max(0, state?.goals.findIndex((item) => item === goal) ?? 0)) };
-    const criterionList = { page: signal(0), cursor: signal(Math.max(0, goal?.criteria.findIndex((item) => item === criterion) ?? 0)) };
+    const goalList = { page: signal(0), cursor: signal(goal && state ? state.goals.indexOf(goal) : 0) };
+    const criterionList = { page: signal(0), cursor: signal(criterion && goal ? goal.criteria.indexOf(criterion) : 0) };
     const evidence = { page: signal(0), cursor: signal(0) };
+    let revealNonce = 0;
+    const reveal = signal<number | undefined>(undefined);
+    const inspectButton = (label: string, role: string, run: () => void, selected: boolean) => {
+      const nonce = selected ? reveal() : undefined;
+      return h("button", {
+        text: label,
+        role: `omo-ultrawork.${role}`,
+        size: "md",
+        variant: selected ? "primary" : "default",
+        keys: selected ? ["enter"] : undefined,
+        reveal: nonce === undefined ? undefined : { at: "nearest", n: nonce },
+        onAction: run,
+      });
+    };
     const terminalReport = (goal?: LoopGoal, criterion?: LoopCriterion) => {
       const items = criterion ? [] : (goal?.criteria ?? state?.goals ?? []);
       const size = ui.size();
@@ -110,6 +129,9 @@ export async function showLoopInspection(ctx: ExtensionContext, view: LoopInspec
       return { width, height, lines, count: Math.max(1, Math.ceil(lines.length / height)) };
     };
     const pick = (goal: LoopGoal, criterion?: LoopCriterion) => {
+      if (criterion) criterionList.cursor.set(goal.criteria.indexOf(criterion));
+      else goalList.cursor.set(state?.goals.indexOf(goal) ?? 0);
+      reveal.set(undefined);
       const detail = criterion ? evidence : criterionList;
       detail.page.set(0);
       detail.cursor.set(0);
@@ -117,8 +139,10 @@ export async function showLoopInspection(ctx: ExtensionContext, view: LoopInspec
     };
     const back = () => {
       const { goal, criterion } = selection();
-      if (goal) selection.set({ goal: criterion ? goal : undefined, criterion: undefined });
-      else done();
+      if (goal) {
+        selection.set({ goal: criterion ? goal : undefined, criterion: undefined });
+        if (native) reveal.set(++revealNonce);
+      } else done();
     };
     const onKey = (key: KeyEvent): boolean => {
       if (key.kind === "release") return false;
@@ -127,16 +151,19 @@ export async function showLoopInspection(ctx: ExtensionContext, view: LoopInspec
         back();
         return true;
       }
-      if (native) return false;
       const { page, cursor } = criterion ? evidence : goal ? criterionList : goalList;
       const items = criterion ? [] : (goal?.criteria ?? state?.goals ?? []);
-      if (key.id === "pageUp" || key.id === "pageDown") {
+      if (!native && (key.id === "pageUp" || key.id === "pageDown")) {
         const count = terminalReport(goal, criterion).count;
         page.update((value) => Math.max(0, Math.min(count - 1, value + (key.id === "pageUp" ? -1 : 1))));
         return true;
       }
-      if (key.id === "up" || key.id === "down") {
-        cursor.update((value) => Math.max(0, Math.min(items.length - 1, value + (key.id === "up" ? -1 : 1))));
+      if (items.length && (key.id === "up" || key.id === "down")) {
+        const next = Math.max(0, Math.min(items.length - 1, cursor() + (key.id === "up" ? -1 : 1)));
+        if (next !== cursor()) {
+          cursor.set(next);
+          if (native) reveal.set(++revealNonce);
+        }
         return true;
       }
       const item = key.id === "enter" ? items[cursor()] : undefined;
@@ -172,8 +199,8 @@ export async function showLoopInspection(ctx: ExtensionContext, view: LoopInspec
         const nav = h(
           "row",
           { gap: "sm", wrap: true },
-          goal ? button(criterion ? "Back to criteria" : "Back to goals", "back", back) : undefined,
-          button("Close", "close", done, ["escape"]),
+          goal ? button(criterion ? "Back to criteria" : "Back to goals", "back", back, ["escape"]) : undefined,
+          button("Close", "close", done, goal ? undefined : ["escape"]),
         );
         const actions = view.actions.length
           ? h(
@@ -212,26 +239,31 @@ export async function showLoopInspection(ctx: ExtensionContext, view: LoopInspec
           ];
         }
         if (goal) {
-          const checklist = goal.criteria.flatMap((check) => {
-            const status = CHECKLIST[criterionStatus(view, goal, check)];
-            return status ? [{ id: check.id, text: `${check.id} · ${check.scenario}`, status }] : [];
-          });
+          const criteria = goal.criteria.map((check) => ({ check, status: criterionStatus(view, goal, check) }));
+          const passed = criteria.filter(({ status }) => status === "pass").length;
           return [
             nav,
             statusBadge(goal.status),
             text(`${goal.id} · ${goal.title}`, "strong"),
             text(goal.objective),
             goal.blockedReason ? text(goal.blockedReason, "warning") : undefined,
-            checklist.length ? h("checklist", { phases: [{ id: goal.id, title: "Criteria", items: checklist }] }) : undefined,
-            text("Criterion evidence", "strong"),
-            ...goal.criteria.map((check) => {
-              const status = criterionStatus(view, goal, check);
+            text(`Criteria ${passed}/${criteria.length}`, "strong"),
+            ...criteria.map(({ check, status }, index) => {
               return h(
-                "row",
-                { key: check.id, gap: "sm", wrap: true },
-                button(`${check.id} · Evidence`, `criterion.${check.id}`, () => pick(goal, check)),
-                statusBadge(status),
-                CHECKLIST[status] ? undefined : text(check.scenario),
+                "col",
+                { key: check.id, gap: "xs" },
+                h(
+                  "row",
+                  { gap: "sm", wrap: true },
+                  inspectButton(
+                    `${check.id} · Evidence`,
+                    `criterion.${check.id}`,
+                    () => pick(goal, check),
+                    index === criterionList.cursor(),
+                  ),
+                  statusBadge(status),
+                ),
+                text(check.scenario),
               );
             }),
           ];
@@ -246,14 +278,14 @@ export async function showLoopInspection(ctx: ExtensionContext, view: LoopInspec
           state
             ? text(`${state.goals.filter((item) => item.status === "complete").length}/${state.goals.length} goals complete`, "muted")
             : undefined,
-          ...(state?.goals ?? []).map((item) =>
+          ...(state?.goals ?? []).map((item, index) =>
             h(
               "col",
               { key: item.id, gap: "xs" },
               h(
                 "row",
                 { gap: "sm", wrap: true },
-                button(`Open ${item.id}`, `goal.${item.id}`, () => pick(item)),
+                inspectButton(`Open ${item.id}`, `goal.${item.id}`, () => pick(item), index === goalList.cursor()),
                 statusBadge(item.status),
               ),
               text(item.title),

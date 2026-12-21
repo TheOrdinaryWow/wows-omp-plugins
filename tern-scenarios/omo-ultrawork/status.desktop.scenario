@@ -1,0 +1,14 @@
+key Enter
+settle [data-role="omo-ultrawork.criterion.C001"][data-variant="primary"]
+key Down
+settle [data-role="omo-ultrawork.criterion.C002"][data-variant="primary"]
+shot keyboard-criteria
+# expect-layout button.sf.sf-button.accent
+key Enter
+settle .sf-section-body
+shot keyboard-evidence
+# expect-layout div.sf-section-body
+key Escape
+settle [data-role="omo-ultrawork.criterion.C002"][data-variant="primary"]
+key Escape
+settle [data-role="omo-ultrawork.goal.G001"][data-variant="primary"]

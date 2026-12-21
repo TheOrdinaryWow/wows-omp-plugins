@@ -1,5 +1,5 @@
 # Uses the same isolated paused loop fixture as status. Opens a criterion directly.
-run "/ulw-loop status G001 C001"
-wait 700
+submit "/ulw-loop status G001 C001"
+settle .sf-section-body
 shot evidence
 # expect-layout div.sf-section-body

@@ -1,0 +1,10 @@
+tap [data-role="omo-ultrawork.goal.G001"]
+settle [data-role="omo-ultrawork.criterion.C001"][data-variant="primary"]
+tap [data-role="omo-ultrawork.criterion.C002"]
+settle .sf-section-body
+shot touch-evidence
+# expect-layout div.sf-section-body
+tap [data-role="omo-ultrawork.back"]
+settle [data-role="omo-ultrawork.criterion.C002"][data-variant="primary"]
+tap [data-role="omo-ultrawork.back"]
+settle [data-role="omo-ultrawork.goal.G001"][data-variant="primary"]

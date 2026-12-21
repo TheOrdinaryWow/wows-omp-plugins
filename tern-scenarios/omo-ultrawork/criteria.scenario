@@ -1,5 +1,5 @@
 # Uses the same isolated paused loop fixture as status. Opens a goal directly.
-run "/ulw-loop status G001"
-wait 700
+submit "/ulw-loop status G001"
+settle [data-role="omo-ultrawork.criterion.C001"]
 shot criteria
-# expect-layout sf-checklist
+# expect-layout button.sf.sf-button.accent
