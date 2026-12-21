@@ -133,6 +133,7 @@ function harness(seed: unknown, uiChoice?: string | null, select?: () => Promise
   let failNextPersist = false;
   let command: ((args: string, ctx: ExtensionContext) => Promise<void>) | undefined;
   const messages: Array<{ customType: string; content: string; display: boolean }> = [];
+  const inspections: string[] = [];
   const pi = {
     zod: z,
     on: (event: string, callback: Hook) => hooks.set(event, callback),
@@ -172,6 +173,9 @@ function harness(seed: unknown, uiChoice?: string | null, select?: () => Promise
       setStatus: () => {},
       notify: () => {},
       select: select ?? (async () => uiChoice),
+      editor: async (_title: string, content: string) => {
+        inspections.push(content);
+      },
     },
   } as unknown as ExtensionContext;
   auditGoal(pi);
@@ -192,6 +196,7 @@ function harness(seed: unknown, uiChoice?: string | null, select?: () => Promise
     hook,
     latest,
     messages,
+    inspections,
     command: (args: string) => command?.(args, ctx),
     sidecar: async () =>
       JSON.parse(await readFile(join(runtimeDir, "wows-omp-plugins", "plugin-state", id, "audit-goal.json"), "utf8")) as Record<
@@ -520,6 +525,19 @@ describe("registered audit_round and goal hooks", () => {
     expect(runtime.messages).toHaveLength(previous + 1);
     expect(runtime.messages.at(-1)?.content).toContain("The checkout survived a second restart.");
     expect(runtime.branch).toEqual(before);
+  });
+
+  test("a cap-reaching round keeps its recorded verdict after the user removes the limit", async () => {
+    const runtime = harness(initial({ maxRounds: 1 }), "Remove the round limit");
+    await runtime.hook("session_start", {});
+    expect((await runtime.call({ op: "record", ...round(1, 1) })).isError).toBeUndefined();
+    expect((await runtime.call({ op: "extend" })).isError).toBeUndefined();
+    expect(runtime.latest().maxRounds).toBeNull();
+    expect((await runtime.call({ op: "record", ...round(2, 1) })).isError).toBeUndefined();
+    await runtime.hook("link_activate", { scheme: "audit", url: "audit:round/g1/1" });
+    await runtime.hook("link_activate", { scheme: "audit", url: "audit:round/g1/2" });
+    expect(runtime.inspections[0]).toContain("Verdict: cap-reached");
+    expect(runtime.inspections[1]).toContain("Verdict: continue");
   });
 
   test("headless /audit usage errors are sent as visible messages", async () => {

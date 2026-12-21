@@ -1,7 +1,7 @@
 import type { ExtensionContext } from "@oh-my-pi/pi-coding-agent";
 import { type KeyEvent, nativeRendering, signal } from "@oh-my-pi/pi-tui";
 
-import { type AuditState, type Finding, type RoundRecord, verdict } from "#src/ledger.ts";
+import type { AuditState, Finding, RoundRecord, Verdict } from "#src/ledger.ts";
 import { h, kv, span } from "#src/tsp.ts";
 
 export interface RoundTarget {
@@ -50,9 +50,9 @@ function findingFacts(state: AuditState, finding: Finding) {
   ] as const;
 }
 
-function roundFacts(state: AuditState, round: RoundRecord) {
+function roundFacts(round: RoundRecord, recordedVerdict: Verdict) {
   return [
-    ["Verdict", verdict({ ...state, rounds: state.rounds.slice(0, round.round) })],
+    ["Verdict", recordedVerdict],
     ["Severity", `Critical ${round.critical} · Major ${round.major} · Minor ${round.minor} · Picky ${round.picky}`],
     ["Auditors", round.auditorModels.join(", ")],
     ["Coverage", round.coverage],
@@ -60,8 +60,8 @@ function roundFacts(state: AuditState, round: RoundRecord) {
   ] as const;
 }
 
-export function roundText(state: AuditState, round: RoundRecord, finding?: Finding): string {
-  const fields = finding ? findingFacts(state, finding) : roundFacts(state, round);
+export function roundText(state: AuditState, round: RoundRecord, recordedVerdict: Verdict, finding?: Finding): string {
+  const fields = finding ? findingFacts(state, finding) : roundFacts(round, recordedVerdict);
   return [
     finding ? `${finding.id} · ${finding.summary}` : `Audit round ${round.round} · ${state.target}`,
     ...fields.flatMap(([label, value]) => (value ? [`${label}: ${value}`] : [])),
@@ -69,10 +69,16 @@ export function roundText(state: AuditState, round: RoundRecord, finding?: Findi
   ].join("\n\n");
 }
 
-export async function showAuditRound(ctx: ExtensionContext, state: AuditState, round: RoundRecord, initial?: Finding): Promise<void> {
+export async function showAuditRound(
+  ctx: ExtensionContext,
+  state: AuditState,
+  round: RoundRecord,
+  recordedVerdict: Verdict,
+  initial?: Finding,
+): Promise<void> {
   const title = `Audit round ${round.round}`;
   if (ctx.mode !== "tui" || !nativeRendering()) {
-    await ctx.ui.editor(`${title} (read-only)`, roundText(state, round, initial));
+    await ctx.ui.editor(`${title} (read-only)`, roundText(state, round, recordedVerdict, initial));
     return;
   }
   await ctx.ui.custom<void>(
@@ -103,7 +109,7 @@ export async function showAuditRound(ctx: ExtensionContext, state: AuditState, r
           return [
             nav,
             text(state.target),
-            kv(roundFacts(state, round)),
+            kv(roundFacts(round, recordedVerdict)),
             heading(`Findings (${round.findings.length})`),
             ...round.findings.map((item, index) =>
               h(

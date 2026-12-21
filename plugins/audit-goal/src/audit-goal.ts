@@ -36,6 +36,7 @@ import { registerMessageTitle } from "#src/message-title.ts";
 import { PluginStatePublisher, pluginStatePath } from "#src/plugin-state.ts";
 import { roundCard, roundCardDetails } from "#src/round-card.ts";
 import { parseAuditLink, type RoundTarget, roundText, showAuditRound } from "#src/round-view.ts";
+import { isRecord } from "#src/type-guard.ts";
 
 const PLUGIN_NAME = "audit-goal";
 const PACKAGE_NAME = "wows-omp-plugin-audit-goal";
@@ -180,15 +181,13 @@ export default function auditGoal(pi: ExtensionAPI): void {
       commandNotice(ctx, "The audit ledger is unreadable.", "error");
       return;
     }
-    const entry = ctx.sessionManager
-      .getBranch()
-      .findLast(
-        (entry) =>
-          entry.type === "custom" &&
-          entry.customType === STATE_ENTRY &&
-          (!target.goalId ||
-            (entry.data && typeof entry.data === "object" && "goalId" in entry.data && entry.data.goalId === target.goalId)),
-      );
+    const branch = ctx.sessionManager.getBranch();
+    const entry = branch.findLast(
+      (entry) =>
+        entry.type === "custom" &&
+        entry.customType === STATE_ENTRY &&
+        (!target.goalId || (entry.data && typeof entry.data === "object" && "goalId" in entry.data && entry.data.goalId === target.goalId)),
+    );
     const state = entry?.type === "custom" ? restoreAuditState(entry.data) : undefined;
     const round = target.round === undefined ? state?.rounds.at(-1) : state?.rounds.find((record) => record.round === target.round);
     const finding = target.finding === undefined ? undefined : round?.findings[target.finding - 1];
@@ -196,8 +195,15 @@ export default function auditGoal(pi: ExtensionAPI): void {
       commandNotice(ctx, "No matching audit round or finding exists in this session branch.", "warning");
       return;
     }
-    if (ctx.hasUI) await showAuditRound(ctx, state, round, finding);
-    else commandNotice(ctx, roundText(state, round, finding));
+    const original = branch.find((entry) => {
+      if (entry.type !== "custom" || entry.customType !== STATE_ENTRY) return false;
+      const data = entry.data;
+      return isRecord(data) && data.goalId === state.goalId && Array.isArray(data.rounds) && data.rounds.length >= round.round;
+    });
+    const recorded = (original?.type === "custom" ? restoreAuditState(original.data) : undefined) ?? state;
+    const recordedVerdict = verdict({ ...recorded, rounds: recorded.rounds.slice(0, round.round) });
+    if (ctx.hasUI) await showAuditRound(ctx, state, round, recordedVerdict, finding);
+    else commandNotice(ctx, roundText(state, round, recordedVerdict, finding));
   };
 
   pi.registerLinkScheme("audit");
