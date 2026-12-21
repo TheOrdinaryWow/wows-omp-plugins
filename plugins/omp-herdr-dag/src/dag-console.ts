@@ -1,5 +1,5 @@
 import type { ExtensionContext } from "@oh-my-pi/pi-coding-agent";
-import { type KeyEvent, nativeRendering, type ScrollRequest, signal, type UiNode } from "@oh-my-pi/pi-tui";
+import { createRoot, type KeyEvent, nativeRendering, type ScrollRequest, signal, type UiNode } from "@oh-my-pi/pi-tui";
 
 import { runningTarget } from "../viewer/follow.ts";
 import type { FollowTarget } from "../viewer/render.ts";
@@ -237,6 +237,7 @@ export class DagConsole {
     if (option === "follow") {
       this.#follow = !this.#follow;
       if (this.#follow) {
+        this.#selected = undefined;
         this.#followRunning();
         this.#reveal++;
       }
@@ -432,20 +433,24 @@ export async function showDag(
   subscribe: (listener: (next: Snapshot) => void) => () => void,
 ): Promise<void> {
   let unsubscribe: (() => void) | undefined;
+  let dispose: (() => void) | undefined;
   try {
     await ctx.ui.custom<void>(
-      (ui, _theme, _keys, done) => {
-        const view = new DagConsole(
-          { native: nativeRendering(), size: () => ui.size(), linkClicks: () => ctx.ui.getLinkClicksAvailable(), done },
-          snapshot,
-          destination,
-        );
-        unsubscribe = subscribe((next) => view.update(next));
-        return view.node;
-      },
+      (ui, _theme, _keys, done) =>
+        createRoot((release) => {
+          dispose = release;
+          const view = new DagConsole(
+            { native: nativeRendering(), size: () => ui.size(), linkClicks: () => ctx.ui.getLinkClicksAvailable(), done },
+            snapshot,
+            destination,
+          );
+          unsubscribe = subscribe((next) => view.update(next));
+          return view.node;
+        }),
       { overlay: true, fullscreen: true },
     );
   } finally {
     unsubscribe?.();
+    dispose?.();
   }
 }

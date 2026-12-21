@@ -99,6 +99,11 @@ class DagExtension {
     this.#pi.logger.warn(`Herdr DAG: ${error instanceof Error ? error.message : String(error)}`);
   }
 
+  notice(ctx: ExtensionContext, content: string, level: "info" | "warning"): void {
+    if (ctx.hasUI) ctx.ui.notify(content, level);
+    else this.#pi.sendMessage({ customType: "omp-herdr-dag:notice", content, display: true }, { triggerTurn: false });
+  }
+
   #supported(ctx: ExtensionContext): boolean {
     if (ctx.hasUI !== true || ctx.mode !== "tui") return false;
     const platform = this.#deps.platform ?? process.platform;
@@ -123,24 +128,28 @@ class DagExtension {
       this.#todo?.setAtlasBound(false);
     } else if (!previous.atlasIntegration && this.#todo) {
       this.#installAtlas();
+      if (!this.#restoring) this.#applyAtlasState();
     }
   }
 
   #installAtlas(): AtlasSource | undefined {
     if (this.#atlas || !this.#settings.atlasIntegration) return this.#atlas;
     this.#atlas = new AtlasSource({ events: this.#pi.events, sessionId: this.#sessionId, generation: this.#generation });
-    this.#atlas.subscribe(() => {
+    this.#atlas.onChange(() => {
       if (this.#restoring) return;
       void this.run(async () => {
-        const state = this.#atlas?.state;
-        if (state?.run) this.#plan.claimAtlas(state.run.id);
-        else if (state && !state.bound) this.#plan.atlasReleased();
-        this.#todo?.setAtlasBound(!!state?.snapshot);
-        this.#publish();
-        await this.#evaluate();
+        this.#applyAtlasState();
+        await this.#refresh();
       });
     });
     return this.#atlas;
+  }
+
+  #applyAtlasState(): void {
+    const state = this.#atlas?.state;
+    if (state?.run) this.#plan.claimAtlas(state.run.id);
+    else if (state && !state.bound) this.#plan.atlasReleased();
+    this.#todo?.setAtlasBound(!!state?.snapshot);
   }
 
   #sampleTheme(): void {
@@ -196,12 +205,17 @@ class DagExtension {
     this.#writer?.schedule(next);
   }
 
+  async #refresh(): Promise<void> {
+    try {
+      if (this.#ctx && this.#server && this.#pane && !this.#stopping) await this.#readSettings(this.#ctx);
+    } finally {
+      this.#publish();
+    }
+    await this.#evaluate();
+  }
+
   async #evaluate(): Promise<void> {
-    const ctx = this.#ctx;
-    if (!ctx || !this.#server || !this.#pane || this.#stopping) return;
-    await this.#readSettings(ctx);
-    if (this.#stopping) return;
-    this.#publish();
+    if (!this.#server || !this.#pane || this.#stopping) return;
     const runs = this.#snapshot?.runs ?? [];
     const newRun = runs.some((run) => !this.#seenRuns.has(run.id));
     for (const run of runs) this.#seenRuns.add(run.id);
@@ -292,10 +306,9 @@ class DagExtension {
 
   async #collect(): Promise<void> {
     this.#pollTodo();
-    this.#tasks?.sample();
+    this.#tasks?.sample({ notify: false });
     this.#sampleTheme();
-    this.#publish();
-    await this.#evaluate();
+    await this.#refresh();
     if (!this.#stopping) this.#pane?.onResize();
   }
 
@@ -309,7 +322,7 @@ class DagExtension {
 
   async inspect(ctx: ExtensionContext, destination?: DagDestination): Promise<void> {
     if (!ctx.hasUI || ctx.mode !== "tui") {
-      if (!destination) ctx.ui.notify(await this.summary(), "info");
+      if (!destination) this.notice(ctx, await this.summary(), "info");
       return;
     }
     await this.run(async () => {
@@ -484,12 +497,11 @@ class DagExtension {
   async toolResult(event: { toolName: string; details?: unknown; isError?: boolean }, local: boolean): Promise<void> {
     if (!this.#todo) return;
     if (local) this.#plan.observeResult(event);
-    if (event.toolName === "task") this.#tasks?.settle(event.details);
+    if (event.toolName === "task") this.#tasks?.settle(event.details, { notify: false });
     const todoGeneration = this.#todo?.generation;
     this.#todo?.observeResult(event);
     if (this.#todo?.generation !== todoGeneration) this.#generation += 1;
-    this.#publish();
-    await this.#evaluate();
+    await this.#refresh();
   }
 
   async beforeAgentStart(prompt: string, ctx: ExtensionContext, handoffAt?: number): Promise<void> {
@@ -502,16 +514,14 @@ class DagExtension {
           ref.kind === "main" && ref.session && isLocalAgentSession(ref.session) && ref.session.sessionManager === ctx.sessionManager,
       )?.session;
     this.#plan.beforeAgentStart(prompt, live && isLocalAgentSession(live) ? live.getPlanReferencePath() : undefined, handoffAt);
-    this.#publish();
-    await this.#evaluate();
+    await this.#refresh();
   }
 
   async agentEnd(willContinue?: boolean): Promise<void> {
     if (!this.#todo) return;
     this.#pollTodo();
     this.#plan.agentEnd(this.#todo?.current, willContinue);
-    this.#publish();
-    await this.#evaluate();
+    await this.#refresh();
   }
 
   edges(data: TodoEdgesEntry): void {
@@ -557,8 +567,8 @@ export default function herdrDag(pi: ExtensionAPI, deps: Dependencies = {}): voi
     handler: async (args, ctx) => {
       const action = args.trim();
       if (!action) await extension.inspect(ctx);
-      else if (action === "summary") ctx.ui.notify(await extension.summary(), "info");
-      else ctx.ui.notify("Usage: /dag [summary]", "warning");
+      else if (action === "summary") extension.notice(ctx, await extension.summary(), "info");
+      else extension.notice(ctx, "Usage: /dag [summary]", "warning");
     },
   });
   pi.registerTool({

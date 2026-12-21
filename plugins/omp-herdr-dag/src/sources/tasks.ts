@@ -92,14 +92,14 @@ export class TaskSource {
   #now(): number {
     return this.#options.now?.() ?? Date.now();
   }
-  #notify(): void {
+  #notify(notify = true): void {
     const now = this.#now();
     for (const card of this.#cards.values()) {
       card.stalled =
         card.status === "running" &&
         now - (this.#activity.get(card.id) ?? card.startedAt) >= (this.#options.stalledAfterSeconds ?? 90) * 1000;
     }
-    for (const listener of this.#listeners) listener(this.tasks);
+    if (notify) for (const listener of this.#listeners) listener(this.tasks);
   }
   #frame(channel: string, payload: unknown): void {
     const data = record(payload);
@@ -156,7 +156,7 @@ export class TaskSource {
    * The settled lifecycle frame precedes isolation merge and patch apply; the final `task` tool result
    * carries each child's real outcome, so a child that failed afterwards stops showing as completed.
    */
-  settle(details: unknown): void {
+  settle(details: unknown, { notify = true } = {}): void {
     const results = record(details)?.results;
     if (!Array.isArray(results)) return;
     let changed = false;
@@ -172,9 +172,9 @@ export class TaskSource {
       else card.status = status;
       changed = true;
     }
-    if (changed) this.#notify();
+    if (changed) this.#notify(notify);
   }
-  sample(): void {
+  sample({ notify = true } = {}): void {
     const refs = this.#options.registry?.list() ?? [];
     const byId = new Map(refs.map((ref) => [ref.id, ref]));
     for (const ref of refs) {
@@ -197,7 +197,7 @@ export class TaskSource {
     for (const card of this.#cards.values()) {
       if (!card.activityAvailable && !byId.has(card.id)) this.#cards.delete(card.id);
     }
-    this.#notify();
+    this.#notify(notify);
   }
   dispose(): void {
     this.#stopTimer();

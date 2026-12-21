@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import type { AgentSession, ExtensionAPI, ExtensionContext } from "@oh-my-pi/pi-coding-agent";
+import type { AgentSession, ExtensionAPI, ExtensionContext, ExtensionCustomFactory } from "@oh-my-pi/pi-coding-agent";
 
 import type { Snapshot, TodoPhase } from "../plugins/omp-herdr-dag/src/model.ts";
 import { applyOps, encodeFrame, type Frame, FrameParser } from "../plugins/omp-herdr-dag/src/protocol.ts";
@@ -125,6 +125,9 @@ async function scenario(name: string, root: string): Promise<void> {
   const commands = new Map<string, (args: string, ctx: ExtensionContext) => Promise<void>>();
   const bus = new EventBus();
   const notices: string[] = [];
+  const headlessMessages: string[] = [];
+  const graphMounted = Promise.withResolvers<void>();
+  const closeGraph = Promise.withResolvers<void>();
   const warnings: string[] = [];
   const calls: string[][] = [];
   const paneIds = new Set<string>(["host"]);
@@ -147,6 +150,17 @@ async function scenario(name: string, root: string): Promise<void> {
       notify: (message: string) => notices.push(message),
       get theme() {
         return currentTheme();
+      },
+      async custom(factory: ExtensionCustomFactory<void>) {
+        const host = { size: () => ({ columns: 80, rows: 26 }) } as Parameters<ExtensionCustomFactory<void>>[0];
+        await factory(
+          host,
+          {} as Parameters<ExtensionCustomFactory<void>>[1],
+          {} as Parameters<ExtensionCustomFactory<void>>[2],
+          closeGraph.resolve,
+        );
+        graphMounted.resolve();
+        return closeGraph.promise;
       },
     },
     invokeTool: async () => ({ content: [{ type: "text", text: "native" }], details: { op: "init", phases: list }, isError: false }),
@@ -174,6 +188,9 @@ async function scenario(name: string, root: string): Promise<void> {
       commands.set(command, spec.handler),
     registerLinkScheme: () => {},
     appendEntry: (customType: string, data: unknown) => manager.appendCustomEntry(customType, data),
+    sendMessage: (message: { content: string; display: boolean }, options?: { triggerTurn?: boolean }) => {
+      if (message.display && options?.triggerTurn === false) headlessMessages.push(message.content);
+    },
   } as unknown as ExtensionAPI;
   const list: TodoPhase[] = [
     {
@@ -239,7 +256,7 @@ async function scenario(name: string, root: string): Promise<void> {
   register(api, {
     platform: name === "windows" ? "win32" : "linux",
     env:
-      name === "outside-herdr"
+      name === "outside-herdr" || name === "refresh-without-pane"
         ? {}
         : name === "rpc-no-pane"
           ? { HERDR_ENV: "1", HERDR_SOCKET_PATH: "/fake/herdr.sock" }
@@ -295,6 +312,18 @@ async function scenario(name: string, root: string): Promise<void> {
       assert.deepEqual([...commands.keys()], name === "non-ui" || name.startsWith("rpc") ? ["dag"] : ["dag", "dag-pane"]);
       assert.equal(calls.length, 0);
       assert.equal(hellos, 2);
+      if (name === "non-ui") {
+        await todo();
+        const dag = commands.get("dag");
+        assert(dag);
+        for (const args of ["", "summary"]) {
+          await dag(args, ctx);
+          assert.match(headlessMessages.pop() ?? "", /\[Running\] A[\s\S]*\[Pending\] B/);
+        }
+        await dag("unknown", ctx);
+        assert.match(headlessMessages.pop() ?? "", /Usage: \/dag/);
+        assert.deepEqual(notices, []);
+      }
       if (name.startsWith("rpc")) {
         await todo();
         await hook("before_agent_start", { prompt: handoff });
@@ -344,6 +373,39 @@ async function scenario(name: string, root: string): Promise<void> {
       assert(wrapper);
       await wrapper.execute("native", { op: "init", edges: [{ task: "B", after: ["A"] }] }, undefined, undefined, ctx);
       assert(manager.getBranch().some((entry) => entry.type === "custom" && entry.customType === "omp-herdr-dag:todo-edges"));
+      return;
+    }
+    if (name === "refresh-without-pane" || name === "refresh-with-pane") {
+      const { DagConsole } = await import("../plugins/omp-herdr-dag/src/dag-console.ts");
+      const update = DagConsole.prototype.update;
+      const published: Snapshot[] = [];
+      DagConsole.prototype.update = function (snapshot) {
+        published.push(snapshot);
+        update.call(this, snapshot);
+      };
+      await configure({ atlasIntegration: false });
+      await hook("session_start");
+      await todo();
+      const dag = commands.get("dag");
+      assert(dag);
+      const opening = dag("", ctx);
+      try {
+        await graphMounted.promise;
+        published.length = 0;
+        await configure({ atlasIntegration: true });
+        clock.advance(2_000);
+        await hook("context", { messages: [] });
+        await hook("context", { messages: [] });
+        assert.equal(published.length, 1, "one graph update per collection tick");
+        assert.equal(hellos, name === "refresh-with-pane" ? 1 : 0);
+        bus.emit("task:subagent:lifecycle", { id: "worker", agent: "Worker", status: "started" });
+        await hook("context", { messages: [] });
+        assert.equal(published.length, 2, "independent child activity updates the graph immediately");
+        assert.equal(published.at(-1)?.tasks[0]?.id, "worker");
+      } finally {
+        closeGraph.resolve();
+        await opening;
+      }
       return;
     }
     if (name === "streaming") {
@@ -1122,6 +1184,8 @@ if (process.env[CHILD_ENV]) {
       "rpc-herdr-env",
       "windows",
       "outside-herdr",
+      "refresh-without-pane",
+      "refresh-with-pane",
       "streaming",
       "plan",
       "collab-guest",

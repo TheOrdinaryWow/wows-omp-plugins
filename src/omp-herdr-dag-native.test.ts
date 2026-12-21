@@ -4,10 +4,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setImmediate as immediate } from "node:timers/promises";
 
+import type { ExtensionContext, ExtensionCustomFactory } from "@oh-my-pi/pi-coding-agent";
+import { isUiNode, onCleanup, signal } from "@oh-my-pi/pi-tui";
 import { setLinkSchemes } from "@oh-my-pi/pi-tui/term/painters/md";
 import { createTestTerminal } from "@oh-my-pi/pi-tui/testing/terminal";
 
-import { DagConsole } from "../plugins/omp-herdr-dag/src/dag-console.ts";
+import { DagConsole, showDag } from "../plugins/omp-herdr-dag/src/dag-console.ts";
 import { dagUrl, parseDagUrl } from "../plugins/omp-herdr-dag/src/dag-navigation.ts";
 import { projectGraph, projectRuns } from "../plugins/omp-herdr-dag/src/dag-projection.ts";
 import { layoutRun } from "../plugins/omp-herdr-dag/src/layout.ts";
@@ -114,6 +116,9 @@ test("terminal fallback follows the running node and opens its detail and read-o
     expect(screen()).toContain("* [Running] Parse the input");
     term.press("c");
     expect(screen()).toContain("Prepare  ·  1 finished (folded)");
+    term.press("down");
+    term.press("down");
+    expect(screen()).toContain("› [Pending] Publish the result");
     term.press("f");
     term.press("enter");
     expect(screen()).toContain("Task details");
@@ -129,7 +134,8 @@ test("terminal fallback follows the running node and opens its detail and read-o
       action: "press",
       mods: [],
     });
-    for (let i = 0; i < 20 && !screen().includes("Checked parser errors."); i++) {
+    const deadline = performance.now() + 1_000;
+    while (!screen().includes("Checked parser errors.") && performance.now() < deadline) {
       await immediate();
       term.render();
     }
@@ -148,6 +154,46 @@ test("terminal fallback follows the running node and opens its detail and read-o
   } finally {
     term.dispose();
     await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("closing each terminal graph releases its reactive terminal size reader", async () => {
+  const size = signal({ columns: 80, rows: 26 });
+  let readers = 0;
+  const ctx = {
+    ui: {
+      getLinkClicksAvailable: () => false,
+      async custom(factory: ExtensionCustomFactory<void>) {
+        const host = {
+          size: () => {
+            readers++;
+            onCleanup(() => {
+              readers--;
+            });
+            return size();
+          },
+        } as Parameters<ExtensionCustomFactory<void>>[0];
+        const { promise, resolve } = Promise.withResolvers<void>();
+        const view = await factory(
+          host,
+          {} as Parameters<ExtensionCustomFactory<void>>[1],
+          {} as Parameters<ExtensionCustomFactory<void>>[2],
+          resolve,
+        );
+        if (!isUiNode(view)) throw new Error("Expected the terminal graph node");
+        view.children();
+        expect(readers).toBeGreaterThan(0);
+        size.set({ columns: 60, rows: 20 });
+        view.children();
+        resolve();
+        return promise;
+      },
+    },
+  } as unknown as ExtensionContext;
+  for (let opening = 0; opening < 3; opening++) {
+    await showDag(ctx, snapshot(""), undefined, () => () => {});
+    expect(readers).toBe(0);
+    size.set({ columns: 80, rows: 26 });
   }
 });
 

@@ -143,9 +143,8 @@ export class AtlasSource {
   get run(): Run | undefined {
     return this.#state.run;
   }
-  subscribe(listener: (state: AtlasSourceState) => void): () => void {
+  onChange(listener: (state: AtlasSourceState) => void): () => void {
     this.#listeners.add(listener);
-    listener(this.#state);
     return () => this.#listeners.delete(listener);
   }
   activate(): string {
