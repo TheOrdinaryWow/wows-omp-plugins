@@ -1,6 +1,9 @@
 import { afterEach, expect, test } from "bun:test";
 
 import { KeybindingsManager } from "@oh-my-pi/pi-coding-agent/config/keybindings/keybindings";
+import { createSurface } from "@oh-my-pi/pi-tui";
+import { bubbleEvent } from "@oh-my-pi/pi-tui/dispatch";
+import { Reconciler } from "@oh-my-pi/pi-tui/native/reconcile";
 import { createTestTerminal, type TestTerminal } from "@oh-my-pi/pi-tui/testing/terminal";
 import { visibleWidth } from "@oh-my-pi/pi-tui/text/width";
 import { loadThemeSync } from "@oh-my-pi/pi-tui/theme/loader";
@@ -178,4 +181,40 @@ test("Tern: a centered sheet whose fields take edits and focus, scope tabs and S
   expect(results).toEqual([{ key: "greet", scope: "global", description: "Hi", body: "Body" }]);
   form.run("cancel");
   expect(results).toHaveLength(1);
+});
+
+test("Tern moves the actual text focus before typing after a pointer or keyboard focus change", () => {
+  const { form, term, press, results } = mount({}, { native: true });
+  const surface = createSurface(() => ({ layer: form.node }));
+  const active = form.node.children()[0]!;
+  const key = active
+    .children()[0]!
+    .children()
+    .find((node) => node.kind === "input")!;
+  const bodyGroup = active.children().find((node) => node.key() === "body")!;
+  const body = bodyGroup.children().find((node) => node.kind === "editor")!;
+  const reconciler = new Reconciler(surface, "test", { cols: () => 100, rows: () => 40, hasFeature: () => false }, () => {});
+  const focusId = () => reconciler.reconcile().ops.find(([op]) => op === "focus")?.[1];
+  try {
+    surface.focus(active);
+    term.focus(active);
+    expect(focusId()).toBe(reconciler.idOf(key)!);
+    press('"captured-note"');
+
+    bubbleEvent([form.node, active, bodyGroup, body], { type: "focus", key: "body" });
+    expect(focusId()).toBe(reconciler.idOf(body)!);
+    press('"Body only"', "backspace", '"y"');
+
+    press("tab");
+    expect(focusId()).toBeUndefined();
+    expect(body.props()).toHaveProperty("readonly", true);
+    press("shift+tab");
+    expect(focusId()).toBeUndefined();
+    expect(body.props()).toHaveProperty("readonly", false);
+    press("ctrl+s");
+    expect(results).toEqual([{ key: "captured-note", scope: "workspace", description: "", body: "Body only" }]);
+  } finally {
+    reconciler.dispose();
+    surface.dispose();
+  }
 });

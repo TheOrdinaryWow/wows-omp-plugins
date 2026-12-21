@@ -4,19 +4,26 @@ window-focus on
 shot picker
 # expect-layout button.pk-btn.primary
 click "button.pk-btn.primary"
-settle .sf-overlay .sf-editor
+settle .sf-overlay .sf-input.focused[aria-label='Key']
 shot form-open
 # expect-layout div.sf.sf-overlay
 type "captured-note"
+key Tab
+settle .sf-overlay .sf-input.focused.readonly[aria-label='Key']
+key Tab
+settle .sf-overlay .sf-input.focused[aria-label='Description']
 click ".sf-overlay .sf-editor"
+settle .sf-overlay .sf-editor.focused[aria-label='Body']
+settle-gone .sf-overlay .sf-input.focused
 shot body-focus
 type "The form saves this note."
-settle .sf-overlay .sf-editor:not(.empty)
+settle .sf-overlay .sf-editor.focused:not(.empty)
 shot edit
 # expect-layout div.sf-ov-end
 # expect-layout button.sf.sf-button
 click ".sf-ov-end button.accent"
 settle-gone .sf-ov-end button.accent
 settle .pk-row[data-v$=':captured-note']
+settle-file-line [".omp/snippets/captured-note.md", "The form saves this note."]
 shot saved
 # expect-layout :captured-note.pk-row

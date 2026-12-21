@@ -1,0 +1,13 @@
+key Shift+n
+settle .sf-overlay .sf-input[aria-label='Key']
+tap .sf-overlay .sf-editor[aria-label='Body']
+settle #panel.ph-typing .sf-overlay .sf-editor.focused
+home-indicator 0
+resize 390 540
+settle .sf-overlay .sf-editor.focused
+shot keyboard-open
+# expect-layout div.sf.sf-editor
+# expect-layout div.sf-ov-end
+# expect-layout button.sf.sf-button.accent
+tap .sf-overlay .sf-ov-end button:not(.accent)
+settle-gone .sf-overlay .sf-editor

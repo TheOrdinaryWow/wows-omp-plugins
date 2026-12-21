@@ -1,9 +1,57 @@
 import { batch, type JSXNode, type KeyEvent, type PasteEvent, type Signal, signal, type TextEdit, type UiNode } from "@oh-my-pi/pi-tui";
+import { installNativeStylesheet } from "@oh-my-pi/pi-tui/native/stylesheets";
 import type { TspSpan } from "@oh-my-pi/pi-wire";
 
 import { applyEdit, editField, type Field, type FieldKeys, field, insertText, KillRing } from "#src/field.ts";
 import { SNIPPET_KEY, type SnippetScope } from "#src/snippet.ts";
 import { h, span } from "#src/tsp.ts";
+
+const FORM_ROLE = "omp.overlay.snippets.form";
+const NATIVE_FORM = `.sf-overlay[data-role="${FORM_ROLE}"]`;
+
+installNativeStylesheet(
+  "snippets-form",
+  `
+  ${NATIVE_FORM} [data-role="snippets.form.scope"] { order: 1; }
+  ${NATIVE_FORM} [data-role="snippets.form.description"] { order: 2; }
+  ${NATIVE_FORM} [data-role="snippets.form.body"] { order: 3; }
+  ${NATIVE_FORM} :is(.sf-input, .sf-editor):not(.focused) .sf-caret,
+  ${NATIVE_FORM} :is(.sf-input, .sf-editor).readonly .sf-caret { visibility: hidden; }
+  ${NATIVE_FORM} :is(.sf-input, .sf-editor).readonly.focused { box-shadow: inset 0 0 0 1px var(--l1); }
+  ${NATIVE_FORM} .sf-ov-end .sf-button.on {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  ${NATIVE_FORM}.ph [data-role="snippets.form.fields"],
+  ${NATIVE_FORM}.ph .sf-ov-end > .sf-row {
+    gap: 10px;
+  }
+  ${NATIVE_FORM}.ph .sf-input,
+  ${NATIVE_FORM}.ph .sf-editor {
+    min-height: var(--tp-ctl, 44px);
+    padding-inline: 14px;
+    border-radius: var(--ctl-r-touch);
+  }
+  ${NATIVE_FORM}.ph :is(.sf-ed-text, .sf-ed-ph) {
+    font-size: 16px;
+  }
+  ${NATIVE_FORM}.ph .sf-tabs.seg,
+  ${NATIVE_FORM}.ph .sf-ov-end .sf-button {
+    border-radius: var(--ctl-r-touch);
+  }
+  ${NATIVE_FORM}.ph .sf-tabs.seg,
+  ${NATIVE_FORM}.ph .sf-tabs.seg > .sf-tab,
+  ${NATIVE_FORM}.ph .sf-ov-end .sf-button {
+    height: var(--tp-ctl, 44px);
+  }
+  ${NATIVE_FORM}.ph .sf-tabs.seg > .sf-tab,
+  ${NATIVE_FORM}.ph .sf-ov-end .sf-button {
+    min-width: var(--tp-ctl, 44px);
+    padding-inline: 14px;
+    font-size: 16px;
+  }
+  `,
+);
 
 /** What the form edits: the snippet's file name, where it lives, and its two parts. */
 export interface SnippetDraft {
@@ -64,6 +112,7 @@ export class SnippetForm {
   readonly #history: Record<TextId, Field[]> = { key: [], description: [], body: [] };
   readonly #scope: Signal<SnippetScope>;
   readonly #focus = signal<FieldId>("key");
+  readonly #nativeField = signal<TextId>("key");
   /** Save was pressed: an empty key now shows its error too. */
   readonly #attempted = signal(false);
   /** What Ctrl+W, Ctrl+K and Ctrl+U cut in any field, for the yank bindings to paste back. */
@@ -106,12 +155,19 @@ export class SnippetForm {
     return keyProblem(key, this.#scope(), this.options.taken, this.options.original?.key);
   }
 
+  #focusField(id: FieldId): void {
+    batch(() => {
+      this.#focus.set(id);
+      if (this.env.native && (id === "key" || id === "description" || id === "body")) this.#nativeField.set(id);
+    });
+  }
+
   /** Tab wraps around the fields; arrows stop at the ends. */
   #move(delta: number, wrap: boolean): void {
     const index = this.#order.indexOf(this.#focus()) + delta;
     const count = this.#order.length;
     const next = wrap ? (index + count) % count : Math.max(0, Math.min(count - 1, index));
-    this.#focus.set(this.#order[next] ?? "key");
+    this.#focusField(this.#order[next] ?? "key");
   }
 
   #finish(draft: SnippetDraft | undefined): void {
@@ -124,7 +180,7 @@ export class SnippetForm {
   save(): void {
     this.#attempted.set(true);
     if (this.#keyError()) {
-      this.#focus.set("key");
+      this.#focusField("key");
       return;
     }
     this.#finish(this.draft);
@@ -171,7 +227,7 @@ export class SnippetForm {
     } else if (focus === "scope") {
       if (key.id === "left" || key.id === "right" || key.id === "space") this.#toggleScope();
       else if (key.id === "enter") this.#move(1, false);
-    } else if (key.id === "left" || key.id === "right") this.#focus.set(focus === "save" ? "cancel" : "save");
+    } else if (key.id === "left" || key.id === "right") this.#focusField(focus === "save" ? "cancel" : "save");
     else if (key.id === "enter" || key.id === "space") {
       if (focus === "save") this.save();
       else this.cancel();
@@ -190,13 +246,13 @@ export class SnippetForm {
   edit(id: TextId, edit: TextEdit): void {
     if (this.#closed) return;
     batch(() => {
-      this.#focus.set(id);
+      this.#focusField(id);
       this.#setText(id, applyEdit(this.#text[id](), edit));
     });
   }
 
   undo(id: TextId): void {
-    this.#focus.set(id);
+    this.#focusField(id);
     this.#undo(id);
   }
 
@@ -204,7 +260,7 @@ export class SnippetForm {
   pickScope(scope: string): void {
     if (scope !== "global" && scope !== "workspace") return;
     if (!this.options.original) this.#scope.set(scope);
-    this.#focus.set("scope");
+    this.#focusField("scope");
   }
 
   run(act: string): void {
@@ -229,11 +285,13 @@ export class SnippetForm {
     return {
       text: () => this.#text[id]().text,
       cursor: () => this.#text[id]().cursor,
-      ...(this.env.native ? {} : { prompt: (): TspSpan[] => [span(focused() ? "› " : "  ", "accent")] }),
+      ...(this.env.native
+        ? { readonly: () => this.#nativeField() === id && !focused() }
+        : { prompt: (): TspSpan[] => [span(focused() ? "› " : "  ", "accent")] }),
       term: () => (focused() ? undefined : { caret: "none", caretEnd: "none" }),
       onEdit: (edit: TextEdit) => this.edit(id, edit),
       onUndo: () => this.undo(id),
-      onFocus: () => this.#focus.set(id),
+      onFocus: () => this.#focusField(id),
     };
   }
 
@@ -276,37 +334,36 @@ export class SnippetForm {
   #view(): UiNode {
     const { original } = this.options;
     const { native } = this.env;
-    const group = (id: FieldId, ...children: JSXNode[]) => h("col", { key: id }, ...children);
+    const group = (id: TextId | "scope", ...children: JSXNode[]) =>
+      h("col", { key: id, role: native ? `snippets.form.${id}` : undefined }, ...children);
     // Tern shows the format hints as placeholders; the terminal beside the labels, where they stay readable.
     const notes = (...parts: Array<string | false | undefined>) => parts.filter(Boolean).join(" · ") || undefined;
-    const content = h(
-      "col",
-      { gap: "sm" },
-      group(
+    const fields = {
+      key: group(
         "key",
         this.#label("key", "Key", () => notes(original && "changing it renames the file", !native && KEY_HINT)),
-        h("input", { ...this.#control("key"), ...(native ? { placeholder: KEY_HINT } : {}) }),
+        h("input", { ...this.#control("key"), ...(native ? { aria: "Key", placeholder: "Letters, digits, _ or - (max 64)" } : {}) }),
         () => {
           const error = this.#keyError();
           return error ? h("text", { spans: [span(`  ${error}`, "error")], wrap: "word" }) : undefined;
         },
       ),
-      group(
+      scope: group(
         "scope",
         this.#label("scope", "Scope", () => undefined),
         this.#scopeControl(),
       ),
-      group(
+      description: group(
         "description",
         this.#label("description", "Description", () => notes(!native && DESCRIPTION_HINT)),
-        h("input", { ...this.#control("description"), ...(native ? { placeholder: DESCRIPTION_HINT } : {}) }),
+        h("input", { ...this.#control("description"), ...(native ? { aria: "Description", placeholder: DESCRIPTION_HINT } : {}) }),
       ),
-      group(
+      body: group(
         "body",
         this.#label("body", "Body", () => notes(!native && BODY_HINT, !native && this.#focus() === "body" && "Enter adds a line")),
-        h("editor", { ...this.#control("body"), ...(native ? { placeholder: BODY_HINT } : {}), maxLines: BODY_ROWS }),
+        h("editor", { ...this.#control("body"), ...(native ? { aria: "Body", placeholder: BODY_HINT } : {}), maxLines: BODY_ROWS }),
       ),
-    );
+    };
     const actions = h(
       "row",
       { key: native ? "end" : "actions", gap: "sm", justify: "end" },
@@ -330,12 +387,29 @@ export class SnippetForm {
       onPaste: (paste: PasteEvent) => this.paste(paste),
       onAction: (act: string) => this.run(act),
     };
-    return native
-      ? h("overlay", { size: "md", anchor: "center", modal: true, head, role: "omp.overlay.snippets.form", ...handlers }, content, actions)
-      : h(
-          "card",
-          { head: [span(head, "strong accent")], ...handlers },
-          h("col", { gap: "sm" }, content, actions, h("text", { spans: () => this.#hints(), wrap: "word" })),
-        );
+    if (native) {
+      const groups = Object.values(fields);
+      return h(
+        "overlay",
+        { size: "md", anchor: "center", modal: true, head, role: FORM_ROLE, ...handlers },
+        // The host focuses this column and sends native focus to its first text control.
+        h("col", { gap: "sm", role: "snippets.form.fields" }, () => {
+          const active = fields[this.#nativeField()];
+          return [active, ...groups.filter((group) => group !== active)];
+        }),
+        actions,
+      );
+    }
+    return h(
+      "card",
+      { head: [span(head, "strong accent")], ...handlers },
+      h(
+        "col",
+        { gap: "sm" },
+        h("col", { gap: "sm" }, Object.values(fields)),
+        actions,
+        h("text", { spans: () => this.#hints(), wrap: "word" }),
+      ),
+    );
   }
 }
