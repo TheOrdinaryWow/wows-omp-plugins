@@ -17,6 +17,7 @@ A comment '# expect-layout PATH' after a shot requires a visible element
 whose layout path contains PATH.
 
 Optional <name>.fixtures/ overlays the scratch root (e.g. cwd/ or omp-agent/).
+Set fixtures in <name>.json to reuse another fixture stem in the same directory.
 If cwd/.tern-shot-seed exists in that overlay, it runs with bash and the
 isolated environment after installing plugins and before starting OMP.
 Optional <name>.json accepts plugins (additional catalog names), readyText
@@ -49,6 +50,7 @@ async function readScenario(directory: string, name: string) {
     !config ||
     typeof config !== "object" ||
     ("plugins" in config && (!Array.isArray(config.plugins) || !config.plugins.every((value: unknown) => typeof value === "string"))) ||
+    ("fixtures" in config && (typeof config.fixtures !== "string" || !SCENARIO_NAME.test(config.fixtures))) ||
     ("persistSession" in config && typeof config.persistSession !== "boolean") ||
     ("session" in config &&
       (typeof config.session !== "string" ||
@@ -62,7 +64,16 @@ async function readScenario(directory: string, name: string) {
   const plugins: string[] = "plugins" in config && Array.isArray(config.plugins) ? config.plugins : [];
   const readyText = "readyText" in config && typeof config.readyText === "string" ? config.readyText : "No default model selected";
   const session = "session" in config && typeof config.session === "string" ? config.session : undefined;
-  return { name, text, plugins, readyText, session, persistSession: "persistSession" in config && config.persistSession === true };
+  const fixtures = "fixtures" in config && typeof config.fixtures === "string" ? config.fixtures : name;
+  return {
+    name,
+    text,
+    plugins,
+    readyText,
+    session,
+    fixtures,
+    persistSession: "persistSession" in config && config.persistSession === true,
+  };
 }
 
 async function makeScratch(plugin: string, keep: boolean): Promise<string> {
@@ -210,7 +221,7 @@ async function main(): Promise<void> {
           const started = performance.now();
           const root = join(scratch, scenario.name, device, theme);
           const context = await prepareRun(root, tern, omp, abort.signal);
-          await seedFixtures(directory, scenario.name, root);
+          await seedFixtures(directory, scenario.fixtures, root);
           const plugins = await installPlugins(omp, catalog, [...new Set([plugin, ...scenario.plugins])], context);
           const seed = join(context.cwd, ".tern-shot-seed");
           if (await Bun.file(seed).exists()) await run(["/bin/bash", seed], context, join(output, `seed-${theme}.log`));
