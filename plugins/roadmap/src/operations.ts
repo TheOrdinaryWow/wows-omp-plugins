@@ -52,6 +52,7 @@ import {
 } from "./documents.ts";
 import { committedFile } from "./git.ts";
 import { renderHandoff } from "./handoff.ts";
+import type { RoadmapDestination } from "./links.ts";
 import { guardCancellation, guardMutation } from "./mutation-guard.ts";
 import { allocate, type IdKind, withRepoLock } from "./numbering.ts";
 
@@ -61,7 +62,7 @@ export interface Actor {
 }
 
 export type Receipt =
-  | { ok: true; summary: string; changedFiles: string[]; warnings: string[]; handoff?: string }
+  | { ok: true; summary: string; changedFiles: string[]; warnings: string[]; handoff?: string; destination?: RoadmapDestination }
   | { ok: false; reason: string; hints: string[] };
 
 export interface CriterionInput {
@@ -205,6 +206,7 @@ export interface PreparedOperation {
   /** Every file the preview shows: roadmap files first, then the ADR files the adr plugin writes. */
   files: Array<{ path: string; content: string }>;
   warnings: string[];
+  destination?: RoadmapDestination;
   /** /init-project only: the confirmed ADR batch, created through the adr plugin before any roadmap file is written. */
   adr?: PreparedAdrs;
 }
@@ -477,6 +479,7 @@ class Mutation {
   readonly removals = new Set<string>();
   readonly warnings: string[] = [];
   handoff?: string;
+  destination?: RoadmapDestination;
   readOnly = false;
   /** A renumbered stage's ADR links, moved through the adr plugin after the roadmap files are written. */
   relink?: { from: string; to: string; ids: string[] };
@@ -568,6 +571,7 @@ class Mutation {
       changedFiles,
       warnings: [...new Set(this.warnings)],
       ...(this.handoff ? { handoff: this.handoff } : {}),
+      ...(this.destination ? { destination: this.destination } : {}),
     };
   }
 }
@@ -1186,10 +1190,12 @@ export async function stage(repo: Repo, actor: Actor, input: StageOperationInput
         throw new Refusal("round applies only when adding or moving a stage.");
       if (input.action === "add") {
         const created = await newStage(repo, model, input);
+        mutation.destination = { kind: "stage", id: created.id };
         mutation.put(created.path, renderStage(created));
         return `Added ${created.id} — ${created.title}${model.rounds.find((round) => round.id === created.round)?.status === "planned" ? ` to planned round ${created.round}` : ""}.`;
       }
       const current = editableStage(model, input.id);
+      mutation.destination = { kind: "stage", id: current.id };
       if (input.target !== undefined && input.action !== "edit" && input.action !== "amend" && input.action !== "revise_amendment")
         throw new Refusal("target applies only to add, edit, amend and revise_amendment; use /roadmap retarget otherwise.");
       if (input.action === "move") return moveStage(repo, mutation, current, input.round);
@@ -1270,6 +1276,7 @@ export async function stage(repo: Repo, actor: Actor, input: StageOperationInput
       } else if (input.action === "renumber") {
         if (current.status !== "planned") throw new Refusal("Only a planned stage can be renumbered.");
         await renumberStage(repo, actor, mutation, current, input.new_id);
+        mutation.destination = { kind: "stage", id: current.id };
         return `Renumbered ${input.id} to ${current.id}; mutable references updated.`;
       } else throw new Refusal("Unknown stage action.");
       mutation.put(current.path, renderStage(current));
@@ -1344,6 +1351,7 @@ export async function todo(repo: Repo, actor: Actor, input: TodoOperationInput, 
           }
         } else throw new Refusal("Unknown TODO action.");
       }
+      mutation.destination = { kind: "todo", id: item.id };
       mutation.put(doc.path, renderTodo(doc));
       return `TODO ${item.id}: ${input.action} recorded.`;
     },
@@ -1465,6 +1473,7 @@ async function prepare(
         summary,
         files: [...[...mutation.changes].map(([path, content]) => ({ path, content })), ...(mutation.adr?.files ?? [])],
         warnings: [...new Set(mutation.warnings)],
+        ...(mutation.destination ? { destination: mutation.destination } : {}),
         ...(mutation.adr ? { adr: mutation.adr } : {}),
       };
       preparedModels.set(prepared, model);
@@ -1533,6 +1542,7 @@ export async function prepareInit(repo: Repo, actor: Actor, input: InitInput): P
       ...input.round,
       principles: input.round.principles.map((principle) => ({ ...principle, adrs: principle.adrs.map((id) => adrAliases.get(id) ?? id) })),
     });
+    mutation.destination = { kind: "round", id: round.id };
     if (!input.stages.length) throw new Refusal("Initialization needs at least one stage.");
     const stageAliases = new Map<string, string>();
     const rewriteAdrs = (text: string): string => text.replace(/\bADR-\d{4,}\b/g, (id) => adrAliases.get(id) ?? id);
@@ -1621,6 +1631,7 @@ export async function prepareRoundPlan(repo: Repo, actor: Actor, input: RoundPla
       const doc = roundTodo(model, round);
       mutation.put(doc.path, renderTodo(doc));
     }
+    mutation.destination = { kind: "round", id: round.id };
     return `${upgrading ? `${FORMAT_WARNING}\n` : ""}${input.id ? `Revised ${round.status}` : "Planned"} ${round.id} — ${round.title}${round.target ? `; target ${round.target}` : ""}.`;
   });
 }
@@ -1629,6 +1640,7 @@ export async function prepareRoundDrop(repo: Repo, actor: Actor, input: { id: st
   return prepare(repo, actor, false, async (mutation) => {
     const model = mutation.model;
     const round = findRound(model, input.id);
+    mutation.destination = { kind: "round", id: round.id };
     if (round.status !== "planned") throw new Refusal(`Only planned rounds can be dropped; ${round.id} is ${round.status}.`);
     const reason = required(input.reason, "round drop reason", true);
     assertBody(reason);
@@ -1670,6 +1682,7 @@ export async function prepareRetarget(repo: Repo, actor: Actor, input: { id: str
     const model = mutation.model;
     if (model.index.format === 1) throw new Refusal("Target dates need roadmap format 2; this repository is format 1.", [UPGRADE_HINT]);
     const doc = input.id.startsWith("R") ? findRound(model, input.id) : editableStage(model, input.id);
+    mutation.destination = { kind: "round" in doc ? "stage" : "round", id: doc.id };
     if (doc.status !== "planned" && doc.status !== "active")
       throw new Refusal(`Only unclosed rounds and stages can be retargeted; ${doc.id} is ${doc.status}.`);
     const next = targetDate(input.target);
@@ -1714,6 +1727,7 @@ export async function prepareRoundOpen(repo: Repo, actor: Actor, input: RoundOpe
     } else {
       round = await newRound(repo, model, input.round as RoundInput);
     }
+    mutation.destination = { kind: "round", id: round.id };
     const doc = roundTodo(model, round);
     for (const source of sources) {
       const n = await allocate(repo, "todo", highest(model, "todo"));
@@ -1787,6 +1801,7 @@ export async function applyPrepared(
         throw new Refusal("The preview is stale: managed files changed after it was prepared.");
       await checked(model);
       const mutation = new Mutation(model);
+      mutation.destination = prepared.destination;
       const adrFiles = new Set(prepared.adr?.files.map((file) => file.path));
       for (const file of prepared.files) if (!adrFiles.has(file.path)) mutation.changes.set(file.path, file.content);
       mutation.warnings.push(...prepared.warnings);
@@ -1910,6 +1925,7 @@ export async function closeRound(repo: Repo, actor: Actor, input: RoundCloseInpu
         ),
       );
       round.status = "closed";
+      mutation.destination = { kind: "round", id: round.id };
       round.closed = today();
       const content = renderRound(round);
       round.frozen_sha256 = roundSha256({ ...roundFiles(model, round), "README.md": content });

@@ -21,6 +21,7 @@ import {
 } from "#src/documents.ts";
 import { discoverRepo } from "#src/git.ts";
 import { planLabel, renderHandoff, renderInjection } from "#src/handoff.ts";
+import { parseRoadmapLink, type RoadmapDestination, roadmapLink, roadmapMarkdown } from "#src/links.ts";
 import { withRepoLock } from "#src/numbering.ts";
 import {
   type Actor,
@@ -163,21 +164,33 @@ function stageFocus(model: Model, current: StageDoc, on = today()): StatusFocus 
   };
 }
 
+export function receiptDestination(receipt?: ToolReceipt): RoadmapDestination | undefined {
+  if (!receipt?.ok) return undefined;
+  const target = receipt.destination ?? receipt.focus;
+  return target ? parseRoadmapLink(roadmapLink(target)) : undefined;
+}
+
 /** Bounded, user-facing command text; never the stage document or instructions in the model handoff. */
-export function receiptSummary(receipt: ToolReceipt): string {
+export function receiptSummary(receipt: ToolReceipt, links = false): string {
   if (!receipt.ok) return [receipt.held?.summary ?? receipt.reason, ...receipt.hints].join("\n");
   const focus = receipt.focus;
+  const target = links ? receiptDestination(receipt) : undefined;
+  const summaryLine = target ? receipt.summary.replace(new RegExp(`\\b${target.id}\\b`), () => roadmapMarkdown(target)) : receipt.summary;
+  const id = (kind: RoadmapDestination["kind"], value: string): string => {
+    const destination = links && parseRoadmapLink(roadmapLink({ kind, id: value }));
+    return destination ? roadmapMarkdown(destination) : value;
+  };
   const summary = focus
     ? [
-        !receipt.summary.startsWith("---\n") && receipt.summary.split("\n").length <= 12 ? receipt.summary : undefined,
-        `${focus.id} — ${focus.title} [${focus.status}]`,
-        focus.round ? `Round: ${focus.round}` : undefined,
+        !receipt.summary.startsWith("---\n") && receipt.summary.split("\n").length <= 12 ? summaryLine : undefined,
+        `${id(focus.kind, focus.id)} — ${focus.title} [${focus.status}]`,
+        focus.round ? `Round: ${id("round", focus.round)}` : undefined,
         focus.target ? `Target: ${focus.target}${focus.overdue ? " (overdue)" : ""}` : undefined,
         focus.started ? `Started: ${focus.started}` : undefined,
         focus.opened ? `Opened: ${focus.opened}` : undefined,
         focus.closed ? `Closed: ${focus.closed}` : undefined,
         focus.criteria ? `Criteria: ${focus.criteria.length} (${focus.criteria.join(", ") || "none"})` : undefined,
-        focus.todos ? `Open TODOs: ${focus.todos.length} (${focus.todos.join(", ") || "none"})` : undefined,
+        focus.todos ? `Open TODOs: ${focus.todos.length} (${focus.todos.map((todo) => id("todo", todo)).join(", ") || "none"})` : undefined,
         focus.adrIds ? `Cited ADRs: ${focus.adrIds.join(", ") || "none"}` : undefined,
         focus.stages === undefined ? undefined : `Stages: ${focus.stages}`,
       ]
@@ -187,7 +200,7 @@ export function receiptSummary(receipt: ToolReceipt): string {
       ? `${receipt.overview.project}: ${receipt.overview.rounds.length} rounds, ${receipt.overview.stages.length} stages, ${receipt.overview.todos.length} open TODOs.`
       : receipt.summary.split("\n").length > 12
         ? "Roadmap operation completed."
-        : receipt.summary;
+        : summaryLine;
   return [
     summary,
     ...receipt.warnings.map((warning) => `Warning: ${warning}`),
@@ -553,6 +566,7 @@ export function registerTools(
   adr: AdrConnection,
   stageOrder: StageOrderPreference,
   gate: PlanningGate,
+  open?: (url: string) => void,
 ): void {
   const z = pi.zod;
   const overlapAnswer = z.enum(["roadmap", "free", "unrelated"]);
@@ -725,7 +739,7 @@ export function registerTools(
   pi.registerTool({
     name: "roadmap_status",
     sourcePath: TOOL_SOURCE_PATH,
-    ...roadmapToolCard("roadmap_status"),
+    ...roadmapToolCard("roadmap_status", open),
     label: "Roadmap status",
     description: "Read rounds, stages and open TODOs. Supply a stage id for its full document and planning handoff.",
     parameters: statusParameters,
@@ -738,7 +752,7 @@ export function registerTools(
   pi.registerTool({
     name: "roadmap_stage",
     sourcePath: TOOL_SOURCE_PATH,
-    ...roadmapToolCard("roadmap_stage"),
+    ...roadmapToolCard("roadmap_stage", open),
     label: "Roadmap stage",
     description:
       "Manage stage lifecycle and uncommitted entries. move takes id and round, keeping a planned stage's id while relocating it between active/planned rounds; it refuses dependency-order conflicts and relocates open TODOs whose placement would become invalid. amend reports its zero-based amendment index. revise_amendment/delete_amendment take id/index and only edit the latest uncommitted amendment with reversible effects; revision takes reason/amendments/target. revise_free_work/delete_free_work take id/index; revision takes intent. Entries identical to HEAD remain append-only. Start or join returns the planning handoff and binds this session; in plan mode start binds a planned stage without writing, and it starts when start is called again outside plan mode. Close requires passing evidence for every done criterion and TODO dispositions, refuses while ADRs linked to the stage are proposed, and records still-unfinished linked Atlas plans under the Outcome's Deviations.",
@@ -780,7 +794,7 @@ export function registerTools(
   pi.registerTool({
     name: "roadmap_todo",
     sourcePath: TOOL_SOURCE_PATH,
-    ...roadmapToolCard("roadmap_todo"),
+    ...roadmapToolCard("roadmap_todo", open),
     label: "Roadmap TODO",
     description:
       "Add, update, resolve or move carry-over TODOs with a source, severity and an unclosed target stage or trigger. Fix broken tests/builds before proceeding.",
@@ -793,7 +807,7 @@ export function registerTools(
   pi.registerTool({
     name: "roadmap_check",
     sourcePath: TOOL_SOURCE_PATH,
-    ...roadmapToolCard("roadmap_check"),
+    ...roadmapToolCard("roadmap_check", open),
     label: "Roadmap check",
     description:
       "Check document consistency. fix regenerates eligible generated blocks without changing frozen rounds. Does not compare documents with code.",
@@ -806,7 +820,7 @@ export function registerTools(
   pi.registerTool({
     name: "roadmap_overlap",
     sourcePath: TOOL_SOURCE_PATH,
-    ...roadmapToolCard("roadmap_overlap"),
+    ...roadmapToolCard("roadmap_overlap", open),
     label: "Roadmap overlap",
     description:
       "Decide yourself, without asking the user, whether a request that overlaps an unclosed stage is roadmap work (starts or joins the stage and binds this session), free work (logs a line on the stage) or unrelated, and record that answer. A later call replaces a free or unrelated answer; repeating an answer writes nothing. A free-work append reports its zero-based index; use roadmap_stage revise_free_work/delete_free_work with id/index to correct uncommitted entries. Subagents do not record answers.",
@@ -838,7 +852,7 @@ export function registerTools(
   pi.registerTool({
     name: "roadmap_init",
     sourcePath: TOOL_SOURCE_PATH,
-    ...roadmapToolCard("roadmap_init"),
+    ...roadmapToolCard("roadmap_init", open),
     label: "Initialize Roadmap",
     description:
       "Write the interviewed project, first-round charter, initial ADRs (through the adr plugin) and stages after an exact user-confirmed preview. Only available to the main session armed by /init-project.",
@@ -871,7 +885,7 @@ export function registerTools(
   pi.registerTool({
     name: "roadmap_round_open",
     sourcePath: TOOL_SOURCE_PATH,
-    ...roadmapToolCard("roadmap_round_open"),
+    ...roadmapToolCard("roadmap_round_open", open),
     label: "Open Roadmap round",
     description:
       "Open the next round from its charter and carried TODO ids after a confirmed preview. Only available to the main session armed by /roadmap new-round.",
@@ -900,7 +914,7 @@ export function registerTools(
   pi.registerTool({
     name: "roadmap_round_plan",
     sourcePath: TOOL_SOURCE_PATH,
-    ...roadmapToolCard("roadmap_round_plan"),
+    ...roadmapToolCard("roadmap_round_plan", open),
     label: "Plan Roadmap round",
     description:
       "Draft a planned round or revise an active/planned round charter and optional target after a user-confirmed preview. Only available to the main session armed by /roadmap plan-round. Creating a planned round or supplying a target date upgrades format 1 in the same write; revising an active charter alone preserves its format and directory path.",
@@ -929,7 +943,7 @@ export function registerTools(
   pi.registerTool({
     name: "roadmap_upgrade",
     sourcePath: TOOL_SOURCE_PATH,
-    ...roadmapToolCard("roadmap_upgrade"),
+    ...roadmapToolCard("roadmap_upgrade", open),
     label: "Roadmap upgrade",
     description:
       "Ask the user, in a one-step Yes/No dialog, whether to upgrade this format-1 repository to roadmap format 2; writes the upgrade only on Yes and does not commit it. Main session only. Without a dialog it refuses: ask the user to run /roadmap upgrade.",

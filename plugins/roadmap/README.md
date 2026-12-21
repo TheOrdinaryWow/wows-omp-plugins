@@ -136,7 +136,9 @@ All commands run in the main session and complete subcommands, stage IDs and rou
 
 Checks, round closes, drops, target dates and upgrades happen right in the console, which comes back on the same item with a one-line result. Closing a stage and opening or planning a round need the agent, so the console closes and you continue in the chat.
 
-For changes you make through the console, a preview lists the files on the left and shows the selected one on the right. Space switches between formatted and raw text, Shift+W writes every file, and Esc writes nothing. In [Tern](https://docs.stencil.so/tern/), the console and the previews open as native sheets with buttons for the same actions.
+The write preview shows each file before you approve the change. In the terminal, press Space for raw text, Shift+W to write every file, or Esc to cancel. On a narrow Tern screen, tap a stage, round, TODO or file to see its details and tap Back to return to the list. Use **Write N files** to approve a preview.
+
+Use **Open stage**, **Open round** or **Open TODO** on a Roadmap receipt to inspect the item directly.
 
 ### What the agent does
 
@@ -184,7 +186,7 @@ Changes apply the next time you use `/roadmap` or the agent reads the roadmap.
 - `/roadmap check` checks the documents, not whether the code matches them.
 - A change that touches several files is not all-or-nothing, and IDs shown in a declined preview may be skipped afterwards.
 - Separate clones of a repository number independently, so their IDs can collide. Worktrees of the same clone share the numbering.
-- In Tern, the console and previews keep one size and scroll their panes inside, so text in the scrolling panes cannot be selected or copied there.
+- Tern scrolls long lists and details inside their panes. Text in the scrolling panes cannot be selected for copying.
 
 ## More details
 

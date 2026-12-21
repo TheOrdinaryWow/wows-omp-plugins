@@ -1,0 +1,12 @@
+run "/roadmap"
+wait 500
+shot list-page
+# expect-layout roadmap-console-layout-list
+click ".roadmap-console-layout-list .sf-item:nth-child(2)"
+wait 350
+shot detail-page
+# expect-layout roadmap-console-layout-back
+click ".roadmap-console-layout-back button"
+wait 350
+shot back-to-list
+# expect-layout roadmap-console-layout-list

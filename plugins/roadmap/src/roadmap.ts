@@ -14,10 +14,12 @@ import { ADR_INSTALL_HINT, AdrConnection } from "#src/adr.ts";
 import { requestPlans } from "#src/atlas.ts";
 import { registerMessageTitles } from "#src/cards.ts";
 import { registerCommands } from "#src/commands.ts";
+import type { ConsoleView } from "#src/console.ts";
 import { loadAll, loadRepo, today } from "#src/documents.ts";
 import { committedFile, discoverRepo, gitSync } from "#src/git.ts";
 import { renderCloseReminder, renderInjection } from "#src/handoff.ts";
 import { interceptionReason } from "#src/interception.ts";
+import { parseRoadmapLink } from "#src/links.ts";
 import { applyPrepared, atomicWrite, prepareUpgrade } from "#src/operations.ts";
 import { nativeStageSizeJudge, PlanningGate, type StageSizeJudge } from "#src/planning-gate.ts";
 import { PluginStatePublisher } from "#src/plugin-state.ts";
@@ -25,7 +27,7 @@ import { registerPrometheusContract } from "#src/prometheus.ts";
 import { RoadmapSession, type UiFactory } from "#src/ses.ts";
 import { StageOrderPreference, uiMenuReader } from "#src/settings.ts";
 import { roadmapStatus } from "#src/state.ts";
-import { registerTools } from "#src/tools.ts";
+import { planLookup, registerTools } from "#src/tools.ts";
 import { createTuiUi } from "#src/ui.ts";
 
 export { discoverRepo } from "#src/git.ts";
@@ -74,12 +76,56 @@ export default function roadmap(pi: ExtensionAPI): void {
   // Roadmap reads and writes ADRs only through the adr plugin's service, and registers its stage resolver there.
   const adr = new AdrConnection(pi.events);
   const gate = new PlanningGate(pi.logger, () => testStageSizeJudge ?? nativeStageSizeJudge);
-  registerTools(pi, ses, uiFor, changed, adr, stageOrder, gate);
+  let activeContext: ExtensionContext | undefined;
+  let openingLink = false;
+  async function openDestination(url: string, ctx: ExtensionContext): Promise<void> {
+    const destination = parseRoadmapLink(url);
+    if (!destination || !ctx.hasUI || ctx.mode !== "tui" || ctx.agent.kind !== "main" || openingLink) return;
+    const ui = uiFor(ctx);
+    const generation = ses.currentGeneration(ctx);
+    openingLink = true;
+    try {
+      const repo = await loadRepo(ctx.cwd);
+      if (!repo) throw new Error("There is no roadmap in this repository.");
+      const connection = adr.connect(ctx.sessionManager.getSessionId());
+      const model = await loadAll("api" in connection ? { ...repo, adr: connection.api } : repo);
+      if (!ses.isCurrent(ctx, generation)) return;
+      const { kind, id } = destination;
+      const stage = kind === "stage" ? model.stages.find((item) => item.id === id) : undefined;
+      const exists =
+        kind === "stage"
+          ? stage !== undefined
+          : kind === "round"
+            ? model.rounds.some((item) => item.id === id)
+            : model.todos.some((doc) => doc.items.some((item) => item.id === id));
+      if (!exists) throw new Error(`Unknown roadmap ${kind} ${id}.`);
+      const view: ConsoleView = {
+        section: kind === "stage" ? "stages" : kind === "round" ? "rounds" : "todos",
+        selected: id,
+        query: "",
+        showDetail: true,
+        readOnly: true,
+        ...(stage ? { stageRound: stage.round } : {}),
+      };
+      await ui.statusConsole(model, { view }, planLookup(pi.events, ctx, repo.repoRoot));
+    } catch (error) {
+      if (ses.isCurrent(ctx, generation)) ui.notify(error instanceof Error ? error.message : String(error), "error");
+    } finally {
+      openingLink = false;
+    }
+  }
+  const openCard = (url: string): void => {
+    if (activeContext) void openDestination(url, activeContext);
+  };
+  pi.registerLinkScheme("roadmap");
+  pi.on("link_activate", (event, ctx) => (event.scheme === "roadmap" ? openDestination(event.url, ctx) : undefined));
+  registerTools(pi, ses, uiFor, changed, adr, stageOrder, gate, openCard);
   const commands = registerCommands(pi, ses, uiFor, changed, adr, stageOrder, gate);
   registerPrometheusContract(pi, ses);
-  registerMessageTitles(pi);
+  registerMessageTitles(pi, openCard);
 
   async function rebuild(_event: unknown, ctx: ExtensionContext): Promise<void> {
+    activeContext = ctx;
     ses.rebuild(ctx);
     // The adr plugin may capture this session after us; a failed connection is retried at the next turn, tool or command.
     adr.release();
@@ -182,6 +228,7 @@ export default function roadmap(pi: ExtensionAPI): void {
   pi.on("session_branch", rebuild);
   pi.on("session_tree", rebuild);
   pi.on("session_shutdown", async () => {
+    activeContext = undefined;
     offering?.abort();
     offering = undefined;
     adr.release();

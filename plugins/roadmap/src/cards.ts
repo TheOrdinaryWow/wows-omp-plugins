@@ -5,8 +5,16 @@ import { nativeRendering, type UiNode } from "@oh-my-pi/pi-tui";
 import type { TspSpan, TspText, TspTone } from "@oh-my-pi/pi-wire";
 
 import type { Diagnostics } from "#src/check.ts";
+import { roadmapLink } from "#src/links.ts";
 import { modelTextNodes } from "#src/model-text.ts";
-import { type HeldPreview, receiptSummary, type StatusFocus, type StatusOverview, type ToolReceipt } from "#src/tools.ts";
+import {
+  type HeldPreview,
+  receiptDestination,
+  receiptSummary,
+  type StatusFocus,
+  type StatusOverview,
+  type ToolReceipt,
+} from "#src/tools.ts";
 import { h, kv, span } from "#src/tsp.ts";
 
 export type RoadmapToolName =
@@ -151,9 +159,23 @@ function hintLines(hints: readonly string[]): UiNode[] {
 /** Changed files as one-line items: file name first, then its directory. */
 function changedFiles(files: readonly string[] | undefined, head = "Changed files"): UiNode | undefined {
   if (!files?.length) return undefined;
+  const seen = new Set<string>();
+  const duplicates = new Set<string>();
+  for (const path of files) {
+    const name = basename(path);
+    if (seen.has(name)) duplicates.add(name);
+    seen.add(name);
+  }
   const items = files.map((path) => {
     const directory = dirname(path);
-    return h("item", { key: path, label: [span(basename(path), "path")], ...(directory === "." ? {} : { detail: directory }) });
+    const name = basename(path);
+    return h("item", {
+      key: path,
+      label: [span(name, "path")],
+      title: path,
+      ...(directory === "." ? {} : { detail: directory }),
+      ...(duplicates.has(name) ? { hovercard: { k: "text", p: { spans: [span(path, "path")], wrap: "word" } } } : {}),
+    });
   });
   return section(head, [h("list", {}, items)], "changed");
 }
@@ -193,13 +215,11 @@ function diagnosticRows(diagnostics: readonly Diagnostics[]): UiNode[] {
 function checkView(head: Head, receipt: ToolReceipt, diagnostics: readonly Diagnostics[]): Card {
   const errors = diagnostics.filter((diagnostic) => diagnostic.severity === "error").length;
   const warnings = diagnostics.length - errors;
-  const facts = [
-    errors ? `${errors} error${errors === 1 ? "" : "s"}` : "",
-    warnings ? `${warnings} warning${warnings === 1 ? "" : "s"}` : "",
-  ];
-  const meta = facts.filter(Boolean);
+  const meta = diagnostics.length
+    ? [`${errors} ${errors === 1 ? "error" : "errors"}`, `${warnings} ${warnings === 1 ? "warning" : "warnings"}`]
+    : ["passed"];
   return {
-    head: { ...head, meta: meta.length ? meta : ["passed"] },
+    head: { ...head, meta },
     ...(errors ? { tone: "error" as const } : warnings ? { tone: "warning" as const } : {}),
     body: [
       receipt.ok ? h("md", { key: "summary", text: receipt.summary }) : undefined,
@@ -432,17 +452,37 @@ function receiptView(name: RoadmapToolName, head: Head, receipt: ToolReceipt): C
   };
 }
 
+function openButton(receipt: ToolReceipt | undefined, open: ((url: string) => void) | undefined): UiNode | undefined {
+  const destination = receiptDestination(receipt);
+  if (!destination || !open) return undefined;
+  const label = destination.kind === "todo" ? "TODO" : destination.kind;
+  return h("button", {
+    key: "open-roadmap",
+    text: `Open ${label}`,
+    title: `Open ${label} ${destination.id}`,
+    onAction: () => open(roadmapLink(destination)),
+  });
+}
+
+function modelText(source: string): UiNode[] {
+  const json = source.trim().replace(/^```(?:json)?\s*\n([\s\S]*?)\n```$/i, "$1");
+  if (json.startsWith("[") || json.startsWith("{")) {
+    try {
+      return [h("json", { value: JSON.parse(json) })];
+    } catch {
+      return modelTextNodes(source);
+    }
+  }
+  return modelTextNodes(source);
+}
+
 /** The folded text the model read, shown on expansion beside the facts the card already draws. */
 function modelTextSection(source: string): UiNode {
-  return h(
-    "section",
-    { key: "model-text", head: [span("Model text", "muted")], collapsible: true, collapsed: true },
-    modelTextNodes(source),
-  );
+  return h("section", { key: "model-text", head: [span("Model text", "muted")], collapsible: true, collapsed: true }, modelText(source));
 }
 
 /** A result card: its head line over the body, which a collapsed card clamps to its preview lines. */
-function resultNode(name: RoadmapToolName, result: ToolResult, args: unknown, expanded: boolean): UiNode {
+function resultNode(name: RoadmapToolName, result: ToolResult, args: unknown, expanded: boolean, open?: (url: string) => void): UiNode {
   const head = callHead(name, args);
   const receipt = receiptOf(result.details);
   const output = result.content
@@ -468,18 +508,23 @@ function resultNode(name: RoadmapToolName, result: ToolResult, args: unknown, ex
     "col",
     { gap: "sm", ...(card.tone ? { tone: card.tone } : {}) },
     headLine(card.head, card.tone),
+    openButton(receipt, open),
     card.preview && !expanded
-      ? h("card", { key: "body", variant: "bare", collapsed: true, preview: { lines: card.preview } }, h("col", { gap: "sm" }, body))
+      ? h(
+          "card",
+          { key: "body", variant: "bare", collapsible: true, collapsed: true, preview: { lines: card.preview } },
+          h("col", { gap: "sm" }, body),
+        )
       : body,
   );
 }
 
 /** The render hooks of one roadmap tool: the call's head line, then the result card in its place. */
-export function roadmapToolCard(name: RoadmapToolName) {
+export function roadmapToolCard(name: RoadmapToolName, open?: (url: string) => void) {
   return {
     renderCall: (args: unknown): UiNode | undefined => headLine(callHead(name, args)),
     renderResult: (result: ToolResult, options: { expanded: boolean }, _theme: unknown, args?: unknown): UiNode =>
-      resultNode(name, result, args, options.expanded),
+      resultNode(name, result, args, options.expanded, open),
     mergeCallAndResult: true,
   };
 }
@@ -501,7 +546,7 @@ export const MESSAGE_TITLES: Readonly<Record<string, string>> = {
 };
 
 /** Draws each displayed roadmap message as a card like the host's, headed by its product title instead of the custom type. */
-export function registerMessageTitles(pi: Pick<ExtensionAPI, "registerMessageRenderer">): void {
+export function registerMessageTitles(pi: Pick<ExtensionAPI, "registerMessageRenderer">, open?: (url: string) => void): void {
   for (const [customType, title] of Object.entries(MESSAGE_TITLES)) {
     pi.registerMessageRenderer(customType, (message, options) => {
       const receipt = receiptOf(message.details);
@@ -509,7 +554,7 @@ export function registerMessageTitles(pi: Pick<ExtensionAPI, "registerMessageRen
       const legacyHandoff =
         source.split("\n").length > PREVIEW_LINES || source.includes("# Planning handoff:") || source.includes("Commit these files per");
       const summary = receipt
-        ? [receiptSummary(receipt), word(fields(message.details).footer)].filter(Boolean).join("\n")
+        ? [receiptSummary(receipt, true), word(fields(message.details).footer)].filter(Boolean).join("\n")
         : legacyHandoff
           ? "Roadmap result available."
           : source;
@@ -518,6 +563,7 @@ export function registerMessageTitles(pi: Pick<ExtensionAPI, "registerMessageRen
         "card",
         { head: [span(title, "customMessageLabel strong")] },
         h("md", { key: "summary", text: summary }),
+        openButton(receipt, open),
         options.expanded && modelText ? modelTextSection(modelText) : undefined,
       );
     });

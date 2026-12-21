@@ -1,0 +1,4 @@
+{
+  "plugins": ["adr"],
+  "readyText": "Fixture Main"
+}

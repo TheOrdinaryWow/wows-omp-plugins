@@ -1853,7 +1853,7 @@ async function acceptance(name: string, root: string): Promise<void> {
         assert.match(h.messages.at(-1) ?? "", /intent/);
         assert.equal((await loadAll(repo)).stages[0]?.free_work_log, "");
         await command(h, "roadmap", 'overlap S01 free "Fix checkout copy"');
-        assert.match(h.messages.at(-1) ?? "", /Recorded free work for S01/);
+        assert.match(h.messages.at(-1) ?? "", /Recorded free work for \[S01\]\(roadmap:stage\/S01\)/);
         assert.match((await loadAll(repo)).stages[0]?.free_work_log ?? "", /"Fix checkout copy"/);
         const stored = await call(h, "roadmap_overlap", overlapInput("Fix checkout", "free"));
         assert(stored.ok, JSON.stringify(stored));
@@ -1874,7 +1874,7 @@ async function acceptance(name: string, root: string): Promise<void> {
         assert.match(h.messages.at(-1) ?? "", /Invalid round-close disposition "T001=maybe"/);
         assert.equal((await loadAll(repo)).rounds[0]?.status, "active");
         await command(h, "roadmap", 'close-round outcome=achieved:"Launch shipped" T001=wontfix:"Out of scope for launch"');
-        assert.match(h.messages.at(-1) ?? "", /Closed and froze R1/);
+        assert.match(h.messages.at(-1) ?? "", /Closed and froze \[R1\]\(roadmap:round\/R1\)/);
         const closed = await loadAll(repo);
         assert.equal(closed.rounds[0]?.status, "closed");
         assert.equal(closed.todos[0]?.items[0]?.status, "wontfix");
@@ -1941,7 +1941,7 @@ async function acceptance(name: string, root: string): Promise<void> {
       // Completed actions still post their receipts; declined, empty and refused ones post nothing.
       assert.equal(h.messages.length, 2);
       assert.match(h.messages[0] ?? "", /check passed/);
-      assert.match(h.messages[1] ?? "", /Retargeted S01/);
+      assert.match(h.messages[1] ?? "", /Retargeted \[S01\]\(roadmap:stage\/S01\)/);
       assert.equal(h.ui.notifications.length, 0);
       assert.equal(h.kickoffs.length, 0);
 
@@ -2035,7 +2035,7 @@ async function acceptance(name: string, root: string): Promise<void> {
       assert.equal(frames.length, 8);
       assert.equal((await loadAll(repo)).rounds.find((round) => round.id === "R2")?.status, "dropped");
       assert.equal(h.messages.length, posted + 1);
-      const dropped = (h.messages.at(-1) ?? "").split("\n")[0] ?? "";
+      const dropped = ((h.messages.at(-1) ?? "").split("\n")[0] ?? "").replace(/\[(R\d+)\]\(roadmap:round\/R\d+\)/g, "$1");
       assert.match(dropped, /R2/);
       assert((frames[7] ?? "").includes(dropped), frames[7] ?? "");
       assert.deepEqual(answers, ["Target date for S01 (now 2026-12-01)", "Drop planned round R2: reason"]);
@@ -2051,7 +2051,7 @@ async function acceptance(name: string, root: string): Promise<void> {
       assert.equal(h.ui.consoleCalls[1]?.state.message?.level, "info");
       assert.match(h.ui.consoleCalls[1]?.state.message?.text ?? "", /Closed and froze R1/);
       assert.equal(h.ui.consoleCalls[1]?.model.rounds.find((round) => round.id === "R1")?.status, "closed");
-      assert.match(h.messages.at(-1) ?? "", /Closed and froze R1/);
+      assert.match(h.messages.at(-1) ?? "", /Closed and froze \[R1\]\(roadmap:round\/R1\)/);
 
       // The inline setting keeps the one-shot status menu.
       h.ui.fullscreen = false;
@@ -2618,7 +2618,7 @@ async function acceptance(name: string, root: string): Promise<void> {
           if (name === "round-menu-close") {
             assert.equal(model.rounds[0]?.status, "closed");
             assert(model.rounds[0]?.frozen_sha256);
-            assert.match(h.messages.at(-1) ?? "", /Closed and froze R1/);
+            assert.match(h.messages.at(-1) ?? "", /Closed and froze \[R1\]\(roadmap:round\/R1\)/);
           } else {
             assert.equal(model.rounds.find((round) => round.status === "active")?.id, name === "round-menu-stale" ? "R2" : "R1");
             assert.deepEqual(model.files, before);

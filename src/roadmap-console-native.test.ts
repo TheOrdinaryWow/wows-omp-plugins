@@ -111,6 +111,9 @@ function sheet(make: () => { view(host: { size(): { columns: number; rows: numbe
     select: (list: string, item: string, type: "select" | "activate" = "select") =>
       deliver(list, (keypath) => ({ type, key: keypath, item })),
     act: (act: string) => deliver("actions", (keypath) => ({ type: "action", key: `${keypath}/${act}`, act, mods: [] })),
+    press: (key: string) => deliver(key, (keypath) => ({ type: "action", key: keypath, act: "click", mods: [] })),
+    edit: (text: string) =>
+      deliver("search", (keypath) => ({ type: "edit", key: keypath, from: 0, to: 0, len: 0, text, cursor: text.length })),
     key: (id: string, text?: string) =>
       root.children()[0]?.handlers.onKey?.({ id, kind: "press", raw: text ?? "", ...(text ? { text } : {}) }),
   };
@@ -122,10 +125,16 @@ function items(root: Described): Described[] {
 
 function buttons(root: Described): Map<string, Described> {
   return new Map(
-    (byKey(root, "actions").c ?? []).flatMap((child) => {
+    walk(byKey(root, "actions")).flatMap((child) => {
       const act = (props(child).actions as { click?: string } | undefined)?.click;
       return act ? [[act, child] as const] : [];
     }),
+  );
+}
+
+function menus(root: Described): { id: string; label: string; keys?: string[]; danger?: boolean }[] {
+  return walk(byKey(root, "actions")).flatMap((node) =>
+    node.k === "menu" ? (props(node).items as { id: string; label: string; keys?: string[]; danger?: boolean }[]) : [],
   );
 }
 
@@ -166,14 +175,15 @@ test("console is a large modal sheet titled by the roadmap", () => {
   const root = mount().describe();
   expect(root.k).toBe("overlay");
   expect(props(root)).toMatchObject({ role: "omp.overlay.roadmap.console", size: "lg", anchor: "center", modal: true });
-  expect(plain(props(root).head)).toMatch(/Roadmap · Shop platform/);
+  expect(plain(props(root).head)).toBe("Roadmap");
+  expect(plain(props(root).meta)).toBe("Shop platform");
 });
 
 test("console describes the sections, the toned item list with tooltips and the selected stage's detail", () => {
   const root = mount().describe();
   const tabs = byKey(root, "sections");
   expect(tabs.k).toBe("tabs");
-  expect(props(tabs).active).toBe("stages");
+  expect(props(tabs)).toMatchObject({ active: "stages", variant: "segmented" });
   expect((props(tabs).items as Array<{ id: string }>).map((entry) => entry.id)).toEqual(["stages", "rounds", "todos"]);
 
   const list = items(root);
@@ -199,18 +209,19 @@ test("console describes the sections, the toned item list with tooltips and the 
   // The detail scrolls in a list: the only plain node Tern scrolls.
   expect(walk(body).find((node) => node.k === "list")?.p?.max).toEqual({ lines: 10_000 });
   // An active stage offers closing it, as Shift+X does.
-  expect([...buttons(root).keys()]).toEqual(expect.arrayContaining(["primary", "close-stage", "check", "plan-round", "close"]));
-  expect(props(buttons(root).get("close-stage")).keys).toEqual(["shift", "x"]);
+  expect([...buttons(root).keys()]).toEqual(["primary"]);
+  expect(menus(root).map(({ id }) => id)).toEqual(expect.arrayContaining(["close-stage", "check", "plan-round"]));
+  expect(props(s05).actions).toMatchObject({ menu: expect.arrayContaining([{ id: "close-stage", label: "close stage", danger: false }]) });
 });
 
-test("console sheet has a fixed extent that follows terminal resizes", () => {
-  const { describe, size } = mount();
-  const screen = () => describe().c?.[0] as Described;
-  expect(props(screen()).max).toEqual({ h: "32lines" });
-  expect(props(screen()).min).toEqual(props(screen()).max);
-  size.set({ columns: 120, rows: 60 });
-  expect(props(screen()).max).toEqual({ h: "52lines" });
-  expect(props(screen()).min).toEqual(props(screen()).max);
+test("Back returns to the same selected stage after a native tap and resize", () => {
+  const { describe, size, pick, press } = mount();
+  pick("S07");
+  size.set({ columns: 43, rows: 60 });
+  press("back");
+  expect(selectedLabel(describe())).toMatch(/S07/);
+  pick("S07");
+  expect(plain(byKey(describe(), "body"))).toMatch(/S07 — Checkout analytics/);
 });
 
 test("console native selection and tabs mirror the keys, and activation runs Enter", () => {
@@ -223,7 +234,7 @@ test("console native selection and tabs mirror the keys, and activation runs Ent
   // Double click on a round lists its stages, as Enter does.
   pick("R3", "activate");
   expect(props(byKey(describe(), "sections")).active).toBe("stages");
-  expect(plain(byKey(describe(), "sections"))).toMatch(/Stages R3 1/);
+  expect(plain(byKey(describe(), "sections"))).toMatch(/Stages/);
   expect(selectedLabel(describe())).toMatch(/S09/);
   tab("todos");
   pick("T012", "activate");
@@ -255,10 +266,11 @@ test("console buttons answer with the same choices as their keys", () => {
   const planned = mount();
   planned.tab("rounds");
   planned.pick("R3");
-  expect([...buttons(planned.describe()).keys()]).toEqual(expect.arrayContaining(["revise", "drop"]));
-  expect(props(buttons(planned.describe()).get("drop")).variant).toBe("danger");
+  expect(menus(planned.describe())).toContainEqual({ id: "drop", label: "drop R3", keys: ["shift", "d"], danger: true });
   planned.act("drop");
-  expect(planned.choices).toEqual([{ action: "drop-round", round: "R3", view: { section: "rounds", query: "", selected: "R3" } }]);
+  expect(planned.choices).toEqual([
+    { action: "drop-round", round: "R3", view: { section: "rounds", query: "", selected: "R3", showDetail: true } },
+  ]);
 
   // A refused action explains itself in the message line, as the key does.
   const refused = mount();
@@ -267,22 +279,19 @@ test("console buttons answer with the same choices as their keys", () => {
   expect(plain(byKey(refused.describe(), "message"))).toMatch(/Close R2 before opening another round/);
 
   const closing = mount();
-  closing.act("close");
+  closing.press("end");
   expect(closing.choices).toEqual([undefined]);
   closing.act("check");
   expect(closing.choices).toEqual([undefined]);
 });
 
-test("console close button clears a search first, like Esc", () => {
-  const { describe, act, key, choices } = mount();
-  for (const char of "s07") key(char, char);
+test("a native input edit searches and the title Close dismisses even with a query", () => {
+  const { describe, edit, press, choices } = mount();
+  expect(byKey(describe(), "search").k).toBe("input");
+  edit("s07");
   expect(items(describe())).toHaveLength(1);
-  expect(plain(byKey(describe(), "search"))).toMatch(/Search: s07/);
-  expect(plain(buttons(describe()).get("close"))).toMatch(/Clear search/);
-  act("close");
-  expect(choices).toEqual([]);
-  expect(items(describe())).toHaveLength(5);
-  act("close");
+  expect(selectedLabel(describe())).toMatch(/S07/);
+  press("end");
   expect(choices).toEqual([undefined]);
 });
 
@@ -305,14 +314,14 @@ test("console order button switches the stage order like Shift+O and names the c
   const ids = (root: Described) => items(root).flatMap((entry) => /\b(S0\d) /.exec(plain(props(entry).label))?.[1] ?? []);
   const clicked = mount(laterDependency);
   expect(ids(clicked.describe())).toEqual(["S04", "S05", "S07", "S06", "S08"]);
-  expect(plain(buttons(clicked.describe()).get("order"))).toMatch(/Order: dependency/);
+  expect(menus(clicked.describe()).find(({ id }) => id === "order")?.label).toBe("order: dependency");
   clicked.pick("S07");
   clicked.act("order");
   expect(clicked.orders).toEqual(["id"]);
   const root = clicked.describe();
   expect(ids(root)).toEqual(["S04", "S05", "S06", "S07", "S08"]);
   expect(selectedLabel(root)).toMatch(/S07 Checkout analytics/);
-  expect(plain(buttons(root).get("order"))).toMatch(/Order: id/);
+  expect(menus(root).find(({ id }) => id === "order")?.label).toBe("order: id");
   expect(plain(byKey(root, "message"))).toMatch(/Stages are listed in id order for the rest of this session/);
 
   const keyed = mount(laterDependency);
@@ -352,19 +361,16 @@ function preview() {
   };
 }
 
-test("preview is a sheet listing repo-relative files between Write and Cancel", () => {
+test("preview lists only files and keeps Write in the actions", () => {
   const { describe, row, act } = preview();
   const root = describe();
   expect(props(root)).toMatchObject({ role: "omp.overlay.roadmap.preview", size: "lg", anchor: "center" });
   const labels = items(root).map((entry) => plain(props(entry).label));
-  expect(labels).toHaveLength(4);
-  expect(labels[0]).toMatch(/Write 2 files/);
-  // The file name leads; the directory follows as detail and the full path is the tooltip.
-  expect(labels.slice(1, 3)).toEqual(["README.md", "notes.txt"]);
-  const files = items(root).slice(1, 3);
+  expect(labels).toEqual(["README.md", "notes.txt"]);
+  const files = items(root);
   expect(files.map((entry) => plain(props(entry).detail))).toEqual(["docs/roadmap/R3", "docs/roadmap/R3"]);
   expect(props(files[1]).title).toMatch(/^docs\/roadmap\/R3\/notes\.txt/);
-  expect(labels[3]).toMatch(/Cancel/);
+  expect(buttons(root).has("write")).toBe(true);
   expect(plain(byKey(root, "body"))).toMatch(/docs\/roadmap\/R3\/README\.md/);
 
   row(1);
@@ -383,24 +389,15 @@ test("preview is a sheet listing repo-relative files between Write and Cancel", 
   expect(props(text)).toMatchObject({ text: "plain\n  indented line", path: `${ROOT}/docs/roadmap/R3/notes.txt` });
 });
 
-test("preview native events answer like the keys, once", () => {
+test("inspecting a preview file never writes it, and Write and Cancel settle once", () => {
   const write = preview();
-  write.row(0, "activate");
-  write.act("cancel");
+  write.row(1, "activate");
+  expect(write.answers).toEqual([]);
+  write.act("write");
+  write.press("end");
   expect(write.answers).toEqual([true]);
 
   const cancel = preview();
-  cancel.row(3, "activate");
+  cancel.press("end");
   expect(cancel.answers).toEqual([false]);
-
-  const button = preview();
-  button.act("write");
-  expect(button.answers).toEqual([true]);
-
-  const onFile = preview();
-  onFile.row(1, "activate");
-  expect(onFile.answers).toEqual([]);
-  expect(plain(byKey(onFile.describe(), "message"))).toMatch(/writes every file/);
-  onFile.act("cancel");
-  expect(onFile.answers).toEqual([false]);
 });
