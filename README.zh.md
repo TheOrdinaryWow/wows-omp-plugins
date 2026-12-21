@@ -22,7 +22,7 @@
 | [`omo-prometheus`](plugins/omo-prometheus/README.zh.md) | 用 Prometheus 规划大改动，再由 Atlas 带着证据逐个任务执行 |
 | [`omo-toolkit`](plugins/omo-toolkit/README.zh.md) | 来自 OmO 的专长代理、工作流技能和文档搜索 |
 | [`omo-ultrawork`](plugins/omo-ultrawork/README.zh.md) | 加上 `ulw`，代理会把请求做到底并拿出证据；另有 `/ulw-loop`、`/hyperplan` 和 `/ulw-research` |
-| [`omp-herdr-dag`](plugins/omp-herdr-dag/README.zh.md) | 在 Herdr 侧边窗格中实时显示待办、计划和子代理的关系图 |
+| [`omp-herdr-dag`](plugins/omp-herdr-dag/README.zh.md) | 实时依赖图，显示待办、计划、Atlas 任务和子代理，可在 Tern、终端或 Herdr 侧边窗格中查看 |
 | [`roadmap`](plugins/roadmap/README.zh.md) | 放在仓库里的项目路线图：轮次、带完成标准的阶段，以及每个会话都能看到的 TODO |
 | [`snippets`](plugins/snippets/README.zh.md) | 保存好的文字片段，发送时由 `.review.` 这样的触发词展开，用 `/snippets` 管理 |
 | [`switch-until`](plugins/switch-until/README.zh.md) | `/switch-until` 临时换到另一个模型，等你设定的目标达成后自动换回来 |
@@ -32,6 +32,20 @@
 | Tern 配套插件 | 用途 |
 | --- | --- |
 | [OMP Workflows](tern/omp-workflows/README.zh.md) | 在 Tern 中查看各个代理窗格的计划、目标、审计、路线图阶段和决策。安装在 Tern 宿主上。 |
+
+## 在 Tern 中使用
+
+[Tern](https://docs.stencil.so/tern/) 可以在桌面和手机上显示 OMP 窗格。大多数插件的界面，比如 `/find`、`/roadmap`、`/adr` 和 `/snippets`，都会在 Tern 中以原生面板打开。宽窗口下，列表和详情并排显示；手机或窄窗格中，点选一项查看详情，再点“返回”回到列表。操作按钮固定在底部。
+
+在模型和片段选择器中，点击或轻触只会选中一行并显示详情，要切换或插入，请点带标签的按钮。键盘上按 Enter 也可以完成同样的操作。
+
+想在一个页面里查看每个 OMP 窗格的计划、目标、审计、路线图阶段和决策，请在运行 Tern 宿主的机器上安装 [OMP Workflows](tern/omp-workflows/README.zh.md) 配套插件：
+
+```sh
+tern plugin install github.com/TheOrdinaryWow/wows-omp-plugins/tern/omp-workflows
+```
+
+配套插件的 README 说明了它的看板和设置。
 
 ## 安装
 

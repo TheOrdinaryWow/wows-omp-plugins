@@ -22,7 +22,7 @@ A personal marketplace of OMP plugins. Some add whole workflows, such as plannin
 | [`omo-prometheus`](plugins/omo-prometheus/README.md) | Plan big changes with Prometheus, then let Atlas carry them out task by task with proof |
 | [`omo-toolkit`](plugins/omo-toolkit/README.md) | Specialist agents, workflow skills and documentation search from OmO |
 | [`omo-ultrawork`](plugins/omo-ultrawork/README.md) | Add `ulw` and the agent sees the request through with evidence; plus `/ulw-loop`, `/hyperplan` and `/ulw-research` |
-| [`omp-herdr-dag`](plugins/omp-herdr-dag/README.md) | A live graph of todos, plans and subagents in a Herdr side pane |
+| [`omp-herdr-dag`](plugins/omp-herdr-dag/README.md) | Live dependency graphs of todos, plans, Atlas tasks and subagents, in Tern, a terminal or a Herdr side pane |
 | [`roadmap`](plugins/roadmap/README.md) | A project roadmap in your repository: rounds, stages with done criteria, and TODOs that every session can see |
 | [`snippets`](plugins/snippets/README.md) | Saved text that expands from trigger words like `.review.` when you send, managed with `/snippets` |
 | [`switch-until`](plugins/switch-until/README.md) | `/switch-until` moves the session to another model until a goal you name is met, then switches back on its own |
@@ -32,6 +32,20 @@ Each plugin installs on its own, except that roadmap needs the adr plugin.
 | Tern companion | What it does |
 | --- | --- |
 | [OMP Workflows](tern/omp-workflows/README.md) | Shows plans, goals, audits, roadmap stages and decisions across agent panes in Tern. Install it on your Tern host. |
+
+## Use them in Tern
+
+[Tern](https://docs.stencil.so/tern/) shows OMP panes on desktop and phone. Most plugin consoles, such as `/find`, `/roadmap`, `/adr` and `/snippets`, open there as native sheets. On a wide window the list sits beside its details. On a phone or narrow pane, pick an item to read it, then tap Back to return to the list. Action buttons stay at the bottom.
+
+In model and snippet pickers, a click or tap only selects a row and shows its details. Choose the labeled button to switch or insert. Enter does the same from the keyboard.
+
+To see plans, goals, audits, roadmap stages and decisions from every OMP pane in one place, install the [OMP Workflows](tern/omp-workflows/README.md) companion on the machine that runs the Tern host:
+
+```sh
+tern plugin install github.com/TheOrdinaryWow/wows-omp-plugins/tern/omp-workflows
+```
+
+The companion's README explains its dashboard and settings.
 
 ## Install
 
