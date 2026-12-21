@@ -22,6 +22,8 @@ Add `--force` to the same command to update. Open a new OMP session with the upd
 2. Open Tern's command palette and choose **New Workflow Dashboard block**.
 3. Select a workflow to see its details. Use **Back to workflows** to return to the pane list.
 
+Use ↑/↓ to select a workflow or scroll its details. Press Enter to open the workflow and Esc to go back. Use ←/→ or Page Up/Page Down to move between pages.
+
 ## Usage
 
 ### Check progress across panes

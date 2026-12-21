@@ -14,6 +14,11 @@ touch tap 1 60 146
 plugins expect "Capture phone screenshots"
 plugins expect "Verify package install"
 shot atlas-detail
+touch tap 1 148 778
+plugins expect "Release task 13"
+shot atlas-next-page
+touch tap 1 46 778
+plugins expect "Capture phone screenshots"
 touch tap 1 195 730
 plugins expect "1/2 goals"
 touch tap 1 60 199

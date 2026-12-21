@@ -22,6 +22,8 @@ tern plugin install github.com/TheOrdinaryWow/wows-omp-plugins/tern/omp-workflow
 2. 打开 Tern 命令面板，选择 **New Workflow Dashboard block**。
 3. 点选一项工作流查看详情。用 **Back to workflows** 返回窗格列表。
 
+按 ↑/↓ 选择工作流或滚动详情。按 Enter 打开详情，按 Esc 返回。按 ←/→ 或 Page Up/Page Down 翻页。
+
 ## 用法
 
 ### 查看各个窗格的进度

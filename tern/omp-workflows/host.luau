@@ -20,7 +20,14 @@ type Scan = {
 	cursor: number,
 }
 type Selection = { pane: number, session: string, label: string }
-type Dashboard = { page: number, detailPage: number, selected: Selection? }
+type Dashboard = {
+	page: number,
+	detailPage: number,
+	selected: Selection?,
+	cursor: string?,
+	rows: { string },
+	reveal: ("start" | "nearest")?,
+}
 
 local panes: { Pane } = {}
 local dashboardContexts: { [number]: BlockCx } = {}
@@ -255,8 +262,65 @@ local function selectedWorkflow(selection: Selection?): (Pane?, Workflow?)
 	return nil, nil
 end
 
-local function button(label: string, action: string): Node
-	return ui.button(label, { actions = { click = action } })
+local function pageCount(total: number, size: number): number
+	return math.max(1, math.ceil(total / size))
+end
+
+local function reveal(state: Dashboard, cx: BlockCx, id: string)
+	if state.reveal then
+		cx:frame({ { "reveal", id, state.reveal } })
+		state.reveal = nil
+	end
+end
+
+local function openDetails(state: Dashboard, row: string): boolean
+	local id, session, label = row:match("^(%d+)/([^/]+)/([^/]+)$")
+	local pane = tonumber(id)
+	if not (pane and session and label) then
+		return false
+	end
+	local selection = { pane = pane, session = session, label = label }
+	local _, workflow = selectedWorkflow(selection)
+	if not workflow then
+		return false
+	end
+	state.selected, state.cursor, state.detailPage, state.reveal = selection, row, 1, "start"
+	return true
+end
+
+local function back(state: Dashboard): boolean
+	if not state.selected then
+		return false
+	end
+	state.selected, state.reveal = nil, "nearest"
+	return true
+end
+
+local function changePage(state: Dashboard, offset: number): boolean
+	local _, workflow = selectedWorkflow(state.selected)
+	local current = if workflow then state.detailPage else state.page
+	local pages = if workflow then pageCount(#workflow.details, detailPageSize) else pageCount(#panes, pageSize)
+	local page = math.clamp(current + offset, 1, pages)
+	if page == current then
+		return false
+	end
+	if workflow then
+		state.detailPage = page
+	else
+		state.page, state.cursor = page, nil
+	end
+	state.reveal = "start"
+	return true
+end
+
+local function moveCursor(state: Dashboard, offset: number): boolean
+	local index = if state.cursor then table.find(state.rows, state.cursor) else nil
+	local row = if index then state.rows[index + offset] else nil
+	if not row then
+		return false
+	end
+	state.cursor, state.reveal = row, "nearest"
+	return true
 end
 
 local function pagination(page: number, pages: number): Node?
@@ -264,9 +328,9 @@ local function pagination(page: number, pages: number): Node?
 		return nil
 	end
 	return ui.row({
-		ui.button("Previous", { actions = { click = "previous" }, disabled = page == 1 }),
+		ui.button("Previous", { actions = { click = "previous" }, keys = { "left" }, disabled = page == 1 }),
 		ui.text(ui.span(`{page} of {pages}`, "muted")),
-		ui.button("Next", { actions = { click = "next" }, disabled = page == pages }),
+		ui.button("Next", { actions = { click = "next" }, keys = { "right" }, disabled = page == pages }),
 	})
 end
 
@@ -274,11 +338,11 @@ local function paneName(pane: Pane): string
 	return `Pane {pane.id} · {pane.title}`
 end
 
-local function view(state: Dashboard): BlockView
+local function view(state: Dashboard, cx: BlockCx): BlockView
 	local pane, workflow = selectedWorkflow(state.selected)
 	if pane and workflow then
 		local body = { ui.text(ui.span(paneName(pane), "muted")) }
-		local pages = math.max(1, math.ceil(#workflow.details / detailPageSize))
+		local pages = pageCount(#workflow.details, detailPageSize)
 		state.detailPage = math.min(state.detailPage, pages)
 		local first = (state.detailPage - 1) * detailPageSize + 1
 		for index = first, math.min(first + detailPageSize - 1, #workflow.details) do
@@ -289,39 +353,63 @@ local function view(state: Dashboard): BlockView
 			table.insert(body, ui.overflow(workflow.hidden or 0))
 		end
 		local nav = pagination(state.detailPage, pages)
+		local backButton = ui.button("Back to workflows", { actions = { click = "back" }, keys = { "escape" } })
+		reveal(state, cx, "main.detail")
 		return {
 			main = ui.node(
 				"col",
 				{ role = "omp-workflows.dashboard" },
-				{ ui.card(`{workflow.label} · {workflow.summary}`, body) }
+				{ ui.card(`{workflow.label} · {workflow.summary}`, body, { key = "detail" }) }
 			),
 			dock = ui.node(
 				"col",
 				{ role = "omp-workflows.controls" },
-				if nav then { button("Back to workflows", "back"), nav } else { button("Back to workflows", "back") }
+				if nav then { backButton, nav } else { backButton }
 			),
 		}
 	end
 	state.selected = nil
-	local pages = math.max(1, math.ceil(#panes / pageSize))
+	local pages = pageCount(#panes, pageSize)
 	state.page = math.min(state.page, pages)
 	local content = {}
+	table.clear(state.rows)
 	local first = (state.page - 1) * pageSize + 1
-	for index = first, math.min(first + pageSize - 1, #panes) do
+	local last = math.min(first + pageSize - 1, #panes)
+	for index = first, last do
+		local pane = panes[index]
+		for _, flow in pane.workflows do
+			table.insert(state.rows, `{pane.id}/{pane.session}/{flow.label}`)
+		end
+	end
+	if not state.cursor or not table.find(state.rows, state.cursor) then
+		state.cursor = state.rows[1]
+	end
+	local rowIndex = 0
+	for index = first, last do
 		local item = panes[index]
+		local paneKey = tostring(item.id)
 		local section = { ui.text(ui.span(item.cwd, "muted")) }
 		for _, flow in item.workflows do
+			rowIndex += 1
+			local row = state.rows[rowIndex]
+			local current = row == state.cursor
+			local action = ui.button(flow.label, {
+				actions = { click = `details={row}` },
+				variant = if current then "primary" else "default",
+				keys = if current then { "enter" } else nil,
+			})
+			if current then
+				reveal(state, cx, `main.{paneKey}.{flow.label}`)
+			end
 			table.insert(
 				section,
-				ui.node("row", { role = "omp-workflows.row" }, {
-					button(flow.label, `details={item.id}/{item.session}/{flow.label}`),
-					ui.text(flow.summary),
-				})
+				ui.node("row", { key = flow.label, role = "omp-workflows.row" }, { action, ui.text(flow.summary) })
 			)
 		end
-		table.insert(content, ui.card(paneName(item), section))
+		table.insert(content, ui.card(paneName(item), section, { key = paneKey }))
 	end
 	if #content == 0 then
+		state.reveal = nil
 		table.insert(
 			content,
 			ui.card("No workflows found", { ui.text("Open an OMP workflow in a pane on this host.") })
@@ -338,7 +426,7 @@ local dashboard: BlockDef<Dashboard> = {
 	font = "sans",
 	init = function(cx)
 		dashboardContexts[cx.pane] = cx
-		return { page = 1, detailPage = 1 }
+		return { page = 1, detailPage = 1, rows = {} }
 	end,
 	unmount = function(_, cx)
 		dashboardContexts[cx.pane] = nil
@@ -349,30 +437,32 @@ local dashboard: BlockDef<Dashboard> = {
 			return
 		end
 		if ev.act == "back" then
-			state.selected = nil
+			back(state)
 		elseif ev.act == "previous" or ev.act == "next" then
-			local offset = if ev.act == "next" then 1 else -1
-			if state.selected then
-				state.detailPage = math.max(1, state.detailPage + offset)
-			else
-				state.page = math.max(1, state.page + offset)
-			end
+			changePage(state, if ev.act == "next" then 1 else -1)
 		elseif ev.act == "details" and type(ev.value) == "string" then
-			local id, session, label = ev.value:match("^(%d+)/([^/]+)/([^/]+)$")
-			local numericId = tonumber(id)
-			if numericId and session and label then
-				local selection = { pane = numericId, session = session, label = label }
-				local _, flow = selectedWorkflow(selection)
-				if flow then
-					state.selected, state.detailPage = selection, 1
-				end
-			end
+			openDetails(state, ev.value)
 		end
 	end,
-	key = function(state, key)
-		if key.name == "escape" and state.selected then
-			state.selected = nil
-			return true
+	key = function(state, key, cx)
+		if key.ctrl or key.alt or key.meta or key.shift then
+			return false
+		end
+		local name = key.name
+		if name == "escape" then
+			return back(state)
+		elseif name == "page_up" or name == "left" then
+			return changePage(state, -1)
+		elseif name == "page_down" or name == "right" then
+			return changePage(state, 1)
+		elseif name == "up" or name == "down" then
+			if state.selected then
+				cx:frame({ { "scroll", "main.detail", if name == "down" then "line-down" else "line-up" } })
+				return false
+			end
+			return moveCursor(state, if name == "down" then 1 else -1)
+		elseif name == "enter" and not state.selected and state.cursor then
+			return openDetails(state, state.cursor)
 		end
 		return false
 	end,

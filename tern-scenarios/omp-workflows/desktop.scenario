@@ -12,7 +12,26 @@ shot dashboard
 plugins run goto_tab:1
 shot widget
 plugins run goto_tab:2
-click "[data-role='omp-workflows.row'] .sf-button"
+key Down
+shot dashboard-selection
+hover "[data-role='omp-workflows.row'][data-id$='.ulw-loop'] > .sf-button[data-variant='primary']"
+key Enter
+plugins expect "Dashboard opens from the phone palette"
+key Escape
+plugins expect "5/108 complete"
+key Enter
+plugins expect "Dashboard opens from the phone palette"
+key Escape
+plugins expect "5/108 complete"
+key Up
+key Enter
 plugins expect "Capture phone screenshots"
 plugins expect "Verify package install"
 shot atlas-detail
+key Down
+shot atlas-scrolled
+key PageDown
+plugins expect "Release task 13"
+shot atlas-next-page
+key PageUp
+plugins expect "Capture phone screenshots"
