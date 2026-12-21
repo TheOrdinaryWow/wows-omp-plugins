@@ -1,8 +1,24 @@
 import type { ExtensionContext } from "@oh-my-pi/pi-coding-agent";
 import { nativeRendering } from "@oh-my-pi/pi-tui";
+import { installNativeStylesheet } from "@oh-my-pi/pi-tui/native/stylesheets";
 
 import type { ActiveUntil, Judgment, ModelSelection, UntilRecord } from "#src/state.ts";
 import { h, kv, span } from "#src/tsp.ts";
+
+const STATUS_ROLE = "omp.overlay.switch-until.status";
+
+installNativeStylesheet(
+  "switch-until-status",
+  `
+  .sf-overlay.ph[data-role="${STATUS_ROLE}"] .sf-ov-end > .sf-button {
+    height: var(--tp-ctl, 44px);
+    min-width: var(--tp-ctl, 44px);
+    padding-inline: 14px;
+    border-radius: var(--ctl-r-touch);
+    font-size: 16px;
+  }
+  `,
+);
 
 type RunStatus = Pick<UntilRecord, "run" | "ended">;
 
@@ -87,7 +103,7 @@ export async function showStatus(ctx: ExtensionContext, status: RunStatus | unde
           )
         : h("text", { text: IDLE });
       return native
-        ? h("overlay", { head: title, role: "omp.overlay.switch-until.status", modal: true, size: "md", ...handlers }, body, doneButton)
+        ? h("overlay", { head: title, role: STATUS_ROLE, modal: true, size: "md", ...handlers }, body, doneButton)
         : h("card", { head: title, ...handlers }, body, doneButton);
     },
     { overlay: true },
