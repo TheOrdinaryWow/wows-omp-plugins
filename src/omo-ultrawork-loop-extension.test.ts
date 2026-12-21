@@ -8,6 +8,7 @@ import type { AgentSession, ExtensionRunner } from "@oh-my-pi/pi-coding-agent";
 
 import type { EvidenceCapture, GoalSeed, LoopState } from "../plugins/omo-ultrawork/src/ulw-loop-state.ts";
 import { LoopStore } from "../plugins/omo-ultrawork/src/ulw-loop-store.ts";
+import { hostShimPreloads } from "./test-host-shims.ts";
 
 const CHILD_ENV = "ULW_LOOP_SDK_SCENARIO";
 const THIS_FILE = fileURLToPath(import.meta.url);
@@ -638,7 +639,7 @@ if (process.env[CHILD_ENV]) {
       test(name, async () => {
         const root = await mkdtemp(join(tmpdir(), "ulw-loop-sdk-"));
         try {
-          const child = Bun.spawn([process.execPath, THIS_FILE], {
+          const child = Bun.spawn([process.execPath, ...hostShimPreloads, THIS_FILE], {
             env: {
               ...process.env,
               [CHILD_ENV]: name,

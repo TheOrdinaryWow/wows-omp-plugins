@@ -11,6 +11,7 @@ import { discoverRepo } from "../plugins/roadmap/src/git.ts";
 import { type InitInput, initProject } from "../plugins/roadmap/src/operations.ts";
 import type { ToolReceipt } from "../plugins/roadmap/src/tools.ts";
 import { adrApi } from "./roadmap-fixtures.ts";
+import { hostShimPreloads } from "./test-host-shims.ts";
 
 const CHILD = "ROADMAP_PROMETHEUS_SDK";
 const THIS_FILE = fileURLToPath(import.meta.url);
@@ -367,7 +368,7 @@ if (process.env[CHILD]) {
           git.exited,
         ]);
         assert.equal(gitCode, 0, `${gitOutput}\n${gitError}`);
-        const child = Bun.spawn([process.execPath, THIS_FILE], {
+        const child = Bun.spawn([process.execPath, ...hostShimPreloads, THIS_FILE], {
           cwd: root,
           env: { ...process.env, [CHILD]: name, ROADMAP_PROMETHEUS_ROOT: root, HOME: home, PI_CODING_AGENT_DIR: join(home, "agent") },
           stdout: "pipe",

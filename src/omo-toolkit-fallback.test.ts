@@ -10,6 +10,7 @@ import { z } from "zod";
 
 import { registerFallbackArchitect } from "../plugins/omo-toolkit/src/fallback-architect.ts";
 import { DEFAULT_SETTINGS, TOOLKIT_PACKAGE } from "../plugins/omo-toolkit/src/settings.ts";
+import { hostShimPreloads } from "./test-host-shims.ts";
 
 const CHILD_ENV = "TOOLKIT_FALLBACK_SCENARIO";
 const THIS_FILE = fileURLToPath(import.meta.url);
@@ -302,7 +303,7 @@ if (process.env[CHILD_ENV]) {
       test(name, async () => {
         const root = await mkdtemp(join(tmpdir(), "toolkit-fallback-"));
         try {
-          const child = Bun.spawn([process.execPath, THIS_FILE], {
+          const child = Bun.spawn([process.execPath, ...(name === "correlation" ? [] : hostShimPreloads), THIS_FILE], {
             env: { ...process.env, [CHILD_ENV]: name, TOOLKIT_FALLBACK_ROOT: root, HOME: root, PI_CODING_AGENT_DIR: join(root, "agent") },
             stdout: "pipe",
             stderr: "pipe",

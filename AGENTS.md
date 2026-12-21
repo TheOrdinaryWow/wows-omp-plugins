@@ -45,8 +45,9 @@ REFERENCE*.md                  plugin-state snapshot envelope shared by plugins
 
 - `.github/workflows/ci.yml` runs lint, the catalog check, type check, and tests
   on every push and PR. Types and tests run twice: against the omp version in
-  `bun.lock` and against 19.8.1, the oldest host the plugins support. Raise
-  that matrix entry only together with the documented floor. Types and tests
+  `bun.lock` and against 19.8.1, the oldest host the plugins support. Each
+  matrix job runs the full suite in one `bun run test` invocation. Raise that
+  matrix entry only together with the documented floor. Types and tests
   are skipped for the release PR, for its `chore: release main` merge, and for
   changes that touch only `README*.md`, `REFERENCE*.md`, `CHANGELOG.md`,
   `CONTRIBUTING.md`, `AGENTS.md`, or the banners in `.github/banners/`, since

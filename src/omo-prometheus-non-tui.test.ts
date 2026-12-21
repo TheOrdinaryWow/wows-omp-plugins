@@ -8,6 +8,7 @@ import type { AgentSession, ExtensionAPI, ExtensionContext } from "@oh-my-pi/pi-
 
 import type { PrometheusStateV1 } from "../plugins/omo-prometheus/src/prometheus-state.ts";
 import { atlasArgumentCompletions, parseAtlasSubcommand } from "../plugins/omo-prometheus/src/workflow.ts";
+import { hostShimPreloads } from "./test-host-shims.ts";
 
 const CHILD = "PROMETHEUS_NON_TUI_SCENARIO";
 const content = `# Non-TUI test
@@ -313,7 +314,7 @@ if (process.env[CHILD]) {
       test(`registered extension: ${name}`, async () => {
         const root = await mkdtemp(join(tmpdir(), "prometheus-non-tui-"));
         try {
-          const child = Bun.spawn([process.execPath, fileURLToPath(import.meta.url)], {
+          const child = Bun.spawn([process.execPath, ...hostShimPreloads, fileURLToPath(import.meta.url)], {
             env: {
               ...process.env,
               [CHILD]: name,

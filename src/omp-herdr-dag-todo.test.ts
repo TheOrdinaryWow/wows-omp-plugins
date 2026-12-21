@@ -20,6 +20,7 @@ import {
 import { TODO_EDGES_ENTRY, type TodoEdgesEntry, TodoSource, todoGeneration } from "../plugins/omp-herdr-dag/src/sources/todo.ts";
 import { todoCard } from "../plugins/omp-herdr-dag/src/sources/todo-card.ts";
 import { registerTodoWrapper } from "../plugins/omp-herdr-dag/src/sources/todo-wrapper.ts";
+import { hostShimPreloads } from "./test-host-shims.ts";
 
 const CHILD_ENV = "HERDR_DAG_TODO_HOST_CHECK";
 const THIS_FILE = fileURLToPath(import.meta.url);
@@ -715,7 +716,7 @@ if (process.env[CHILD_ENV]) {
     try {
       await mkdir(join(root, "cwd"));
       const cwd = join(root, "cwd");
-      const child = Bun.spawn([process.execPath, THIS_FILE], {
+      const child = Bun.spawn([process.execPath, ...hostShimPreloads, THIS_FILE], {
         cwd,
         env: { ...process.env, [CHILD_ENV]: "1", HERDR_DAG_TODO_ROOT: cwd, HOME: root, PI_CODING_AGENT_DIR: join(root, "agent") },
         stdout: "pipe",

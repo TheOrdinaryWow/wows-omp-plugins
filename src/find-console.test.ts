@@ -37,6 +37,7 @@ import {
 import { parseUiMenu } from "../plugins/find-console/src/settings.ts";
 import { needsTranslation } from "../plugins/find-console/src/translation.ts";
 import { mountResultsConsole } from "../plugins/find-console/src/ui.ts";
+import { hostShimPreloads } from "./test-host-shims.ts";
 
 const hit: FindHit = {
   rel: "plugins/example/src/index.ts",
@@ -161,7 +162,11 @@ function billedRefinement(fallback: boolean): { cost: number; judgmentCost: numb
       ledger: ledger.map((event) => ({ stopReason: event.stopReason, cost: event.usage.cost.total })),
     }));
   `;
-  const result = Bun.spawnSync([process.execPath, "-e", script], { cwd: join(import.meta.dir, ".."), env: process.env, timeout: 5000 });
+  const result = Bun.spawnSync([process.execPath, ...hostShimPreloads, "-e", script], {
+    cwd: join(import.meta.dir, ".."),
+    env: process.env,
+    timeout: 5000,
+  });
   expect(result.exitCode).toBe(0);
   return JSON.parse(new TextDecoder().decode(result.stdout));
 }

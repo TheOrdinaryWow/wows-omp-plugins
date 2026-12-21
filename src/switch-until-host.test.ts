@@ -4,13 +4,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { type AssistantMessage, AuthStorage, createAssistantMessageEventStream } from "@oh-my-pi/pi-ai";
-import { createAgentSession, initTheme, SessionManager } from "@oh-my-pi/pi-coding-agent";
-import { Settings } from "@oh-my-pi/pi-coding-agent/config/settings";
-import { initializeExtensions } from "@oh-my-pi/pi-coding-agent/modes/runtime-init";
 import type { AgentSession } from "@oh-my-pi/pi-coding-agent/session/agent-session";
 
 import { DEFAULT_SETTINGS } from "../plugins/switch-until/src/settings.ts";
-import { registerSwitchUntil } from "../plugins/switch-until/src/switch-until.ts";
+import { prepareHostShims } from "./test-host-shims.ts";
 
 const provider = "switch-until-fixture";
 const smallWindow = 40_960;
@@ -24,6 +21,11 @@ const usage = {
 };
 
 test("leaves the smaller model's model-switch compaction to host pre-prompt maintenance", async () => {
+  await prepareHostShims();
+  const { createAgentSession, initTheme, SessionManager } = await import("@oh-my-pi/pi-coding-agent");
+  const { initializeExtensions } = await import("@oh-my-pi/pi-coding-agent/modes/runtime-init");
+  const { Settings } = await import("@oh-my-pi/pi-coding-agent/config/settings");
+  const { registerSwitchUntil } = await import("../plugins/switch-until/src/switch-until.ts");
   const cwd = mkdtempSync(join(tmpdir(), "switch-until-"));
   const authStorage = await AuthStorage.create(":memory:");
   let session: AgentSession | undefined;

@@ -12,6 +12,7 @@ import type { UiNode } from "@oh-my-pi/pi-tui";
 import { prompt as hostPrompt } from "@oh-my-pi/pi-utils";
 
 import { type ExecutionLedger, type LedgerItem, ledgerRows } from "../plugins/omo-prometheus/src/ledger.ts";
+import { hostShimPreloads } from "./test-host-shims.ts";
 
 const CHILD_ENV = "PROMETHEUS_EXECUTION_SCENARIO";
 const THIS_FILE = fileURLToPath(import.meta.url);
@@ -4756,7 +4757,7 @@ if (process.env[CHILD_ENV]) {
       test.concurrent(name, async () => {
         const root = await mkdtemp(join(tmpdir(), "prometheus-execution-"));
         try {
-          const child = Bun.spawn([process.execPath, THIS_FILE], {
+          const child = Bun.spawn([process.execPath, ...hostShimPreloads, THIS_FILE], {
             env: {
               ...process.env,
               [CHILD_ENV]: name,

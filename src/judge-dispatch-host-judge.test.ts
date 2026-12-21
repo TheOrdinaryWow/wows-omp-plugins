@@ -8,6 +8,8 @@ import type { AgentSession, ExtensionAPI, ExtensionContext } from "@oh-my-pi/pi-
 import type { SessionManager } from "@oh-my-pi/pi-coding-agent/session/session-manager";
 import type { TaskTool as NativeTaskTool } from "@oh-my-pi/pi-coding-agent/task";
 
+import { hostShimPreloads } from "./test-host-shims.ts";
+
 const PACKAGE_NAME = "wows-omp-plugin-judge-dispatch";
 const CHILD_SCENARIO_ENV = "JUDGE_DISPATCH_HOST_JUDGE_SCENARIO";
 const CHILD_OUTPUT_MARKER = "JUDGE_DISPATCH_HOST_JUDGE_RESULT:";
@@ -494,10 +496,9 @@ async function runIsolatedScenario(scenario: ChildScenario): Promise<ChildReport
   if (!isolationRoot) throw new Error("host judge scenario requires at least one session");
 
   const child = Bun.spawn({
-    cmd: [process.execPath, THIS_FILE],
+    cmd: [process.execPath, ...hostShimPreloads, THIS_FILE],
     cwd: isolationRoot,
     env: {
-      BUN_OPTIONS: process.env.BUN_OPTIONS,
       HOME: isolationRoot,
       XDG_CACHE_HOME: join(isolationRoot, ".xdg-cache"),
       XDG_CONFIG_HOME: join(isolationRoot, ".xdg-config"),

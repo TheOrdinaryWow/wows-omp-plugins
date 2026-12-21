@@ -14,6 +14,7 @@ import { FindResultsController } from "../plugins/find-console/src/controller.ts
 import type { PreviewReader } from "../plugins/find-console/src/preview.ts";
 import type { ConsoleReport } from "../plugins/find-console/src/report.ts";
 import { hitMessage, rankedDigest } from "../plugins/find-console/src/results.ts";
+import { hostShimPreloads } from "./test-host-shims.ts";
 
 interface CommandOutcome {
   judgeCalls: number;
@@ -134,7 +135,11 @@ function runFailingJudgeCommand(hasUI: boolean, explicitUrlFile = false, timeout
       await rm(cwd, { recursive: true, force: true });
     }
   `;
-  const result = Bun.spawnSync([process.execPath, "-e", script], { cwd: join(import.meta.dir, ".."), env: process.env, timeout: 20000 });
+  const result = Bun.spawnSync([process.execPath, ...hostShimPreloads, "-e", script], {
+    cwd: join(import.meta.dir, ".."),
+    env: process.env,
+    timeout: 20000,
+  });
   expect({ exitCode: result.exitCode, stderr: new TextDecoder().decode(result.stderr) }).toMatchObject({ exitCode: 0 });
   return JSON.parse(new TextDecoder().decode(result.stdout));
 }

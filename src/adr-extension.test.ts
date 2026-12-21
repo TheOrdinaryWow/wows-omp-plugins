@@ -26,6 +26,7 @@ import {
   type PreviewFile,
 } from "../plugins/adr/src/ui.ts";
 import { decision, git, LEGACY_ADR_1, LEGACY_INDEX } from "./adr-fixtures.ts";
+import { hostShimPreloads } from "./test-host-shims.ts";
 
 const CHILD_ENV = "ADR_EXTENSION_CASE";
 const THIS_FILE = fileURLToPath(import.meta.url);
@@ -797,7 +798,7 @@ if (process.env[CHILD_ENV]) {
         const cwd = join(home, "repo");
         await mkdir(cwd);
         await git(cwd, ["init", "-q"]);
-        const child = Bun.spawn([process.execPath, THIS_FILE], {
+        const child = Bun.spawn([process.execPath, ...hostShimPreloads, THIS_FILE], {
           cwd,
           env: { ...process.env, [CHILD_ENV]: name, ADR_EXTENSION_ROOT: cwd, HOME: home, PI_CODING_AGENT_DIR: join(home, "agent") },
           stdout: "pipe",

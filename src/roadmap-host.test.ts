@@ -4,6 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { hostShimPreloads } from "./test-host-shims.ts";
+
 const CHILD_ENV = "ROADMAP_HOST_CHECK";
 const THIS_FILE = fileURLToPath(import.meta.url);
 const ENTRY = fileURLToPath(new URL("../plugins/roadmap/src/roadmap.ts", import.meta.url));
@@ -73,7 +75,7 @@ if (process.env[CHILD_ENV]) {
       const git = Bun.spawn(["git", "init", "--quiet", cwd], { stdout: "pipe", stderr: "pipe" });
       const gitError = await new Response(git.stderr).text();
       expect(await git.exited, gitError).toBe(0);
-      const child = Bun.spawn([process.execPath, THIS_FILE], {
+      const child = Bun.spawn([process.execPath, ...hostShimPreloads, THIS_FILE], {
         cwd,
         env: { ...process.env, [CHILD_ENV]: "1", ROADMAP_HOST_ROOT: cwd, HOME: root, PI_CODING_AGENT_DIR: join(root, "agent") },
         stdout: "pipe",

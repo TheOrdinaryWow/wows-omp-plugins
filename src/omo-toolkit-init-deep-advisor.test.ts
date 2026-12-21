@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { z } from "@oh-my-pi/omptype/zod";
 import type { ExtensionAPI, ExtensionCommandContext, ExtensionContext, ExtensionUIContext } from "@oh-my-pi/pi-coding-agent";
 
 import { registerInitDeepAdvisor } from "../plugins/omo-toolkit/src/init-deep-advisor.ts";
@@ -28,6 +29,7 @@ import {
   writeState,
 } from "../plugins/omo-toolkit/src/init-deep-state.ts";
 import { DEFAULT_SETTINGS } from "../plugins/omo-toolkit/src/settings.ts";
+import { hostShimPreloads } from "./test-host-shims.ts";
 
 const CHILD_ENV = "TOOLKIT_ADVISOR_SCENARIO";
 const THIS_FILE = fileURLToPath(import.meta.url);
@@ -141,7 +143,6 @@ async function scenario(name: string, root: string): Promise<void> {
   }
   if (name === "choices") {
     // The timer callback is captured and awaited, not driven by a wall-clock sleep.
-    const { z } = await import("@oh-my-pi/pi-coding-agent");
     type Hook = (event: { type: string }, ctx: ExtensionContext) => unknown;
     const hooks = new Map<string, Hook[]>();
     const commands = new Map<string, (args: string, ctx: ExtensionCommandContext) => Promise<void>>();
@@ -364,7 +365,7 @@ if (process.env[CHILD_ENV]) {
       test(name, async () => {
         const root = await mkdtemp(join(tmpdir(), "toolkit-advisor-"));
         try {
-          const child = Bun.spawn([process.execPath, THIS_FILE], {
+          const child = Bun.spawn([process.execPath, ...(name.startsWith("sdk-") ? hostShimPreloads : []), THIS_FILE], {
             env: { ...process.env, [CHILD_ENV]: name, TOOLKIT_ADVISOR_ROOT: root, HOME: root, PI_CODING_AGENT_DIR: join(root, "agent") },
             stdout: "pipe",
             stderr: "pipe",

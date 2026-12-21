@@ -6,7 +6,8 @@ import { fileURLToPath } from "node:url";
 
 import type { Tool } from "@oh-my-pi/pi-ai";
 import { toolWireSchema } from "@oh-my-pi/pi-ai/utils/schema/wire";
-import { loadExtensions } from "@oh-my-pi/pi-coding-agent/extensibility/extensions/loader";
+
+import { prepareHostShims } from "./test-host-shims.ts";
 
 const PLUGINS = fileURLToPath(new URL("../plugins/", import.meta.url));
 const TOP_LEVEL_FORBIDDEN = ["anyOf", "oneOf", "allOf", "enum", "const", "not"];
@@ -19,6 +20,8 @@ function extensionEntries(): string[] {
 }
 
 test("every plugin tool advertises a plain object schema that function-calling providers accept", async () => {
+  await prepareHostShims();
+  const { loadExtensions } = await import("@oh-my-pi/pi-coding-agent/extensibility/extensions/loader");
   const { extensions, errors } = await loadExtensions(extensionEntries(), tmpdir());
   expect(errors).toEqual([]);
   const offenders: string[] = [];

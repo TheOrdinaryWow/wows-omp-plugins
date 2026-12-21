@@ -7,18 +7,19 @@ import { join } from "node:path";
 import { AuthStorage, createAssistantMessageEventStream } from "@oh-my-pi/pi-ai";
 import { getBundledModel } from "@oh-my-pi/pi-catalog/models";
 import type { AgentSession, ExtensionAPI, ExtensionContext, ExtensionCustomFactory } from "@oh-my-pi/pi-coding-agent";
-import { createAgentSession, initTheme, SessionManager } from "@oh-my-pi/pi-coding-agent";
 import { AsyncJobManager } from "@oh-my-pi/pi-coding-agent/async/job-manager";
-import { Settings } from "@oh-my-pi/pi-coding-agent/config/settings";
-import { initializeExtensions } from "@oh-my-pi/pi-coding-agent/modes/runtime-init";
 import { AgentRegistry } from "@oh-my-pi/pi-coding-agent/registry/agent-registry";
 import { isUiNode, setNativeRenderingForTest, type UiNode } from "@oh-my-pi/pi-tui";
 import { createTestTerminal } from "@oh-my-pi/pi-tui/testing/terminal";
 import { z } from "zod";
 
-import auditGoal from "../plugins/audit-goal/src/audit-goal.ts";
 import { type AuditState, createConclusion, type RoundRecord } from "../plugins/audit-goal/src/ledger.ts";
 import { showAuditRound } from "../plugins/audit-goal/src/round-view.ts";
+import { prepareHostShims } from "./test-host-shims.ts";
+
+await prepareHostShims();
+const { default: auditGoal } = await import("../plugins/audit-goal/src/audit-goal.ts");
+const { Settings } = await import("@oh-my-pi/pi-coding-agent/config/settings");
 
 const ENTRY = "wows-omp-audit-goal.state";
 const registrations: string[] = [];
@@ -625,6 +626,8 @@ describe("registered audit_round and goal hooks", () => {
   });
 
   test("the first model turn after clearing context receives the live audit protocol and ledger", async () => {
+    const { createAgentSession, initTheme, SessionManager } = await import("@oh-my-pi/pi-coding-agent");
+    const { initializeExtensions } = await import("@oh-my-pi/pi-coding-agent/modes/runtime-init");
     const cwd = mkdtempSync(join(runtimeDir, "context-clear-"));
     const authStorage = await AuthStorage.create(":memory:");
     authStorage.keys.setRuntime("anthropic", "offline-test-key");

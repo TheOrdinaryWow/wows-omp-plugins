@@ -11,6 +11,7 @@ import type { AtlasLiveSnapshot, AtlasProgress } from "../plugins/omo-prometheus
 import type { AtlasPlanDetail, AtlasRowDetail } from "../plugins/omo-prometheus/src/atlas-store.ts";
 import { type AtlasSnapshot, contractRow, HerdrDagContract } from "../plugins/omo-prometheus/src/herdr-dag-contract.ts";
 import { addFixRow, ledgerRows, planDigest, startRow } from "../plugins/omo-prometheus/src/ledger.ts";
+import { hostShimPreloads } from "./test-host-shims.ts";
 
 const CHILD = "PROMETHEUS_DAG_SCENARIO";
 const content = `# Contract test
@@ -199,7 +200,7 @@ if (process.env[CHILD]) {
       test(`registered extension: ${name}`, async () => {
         const root = await mkdtemp(join(tmpdir(), "prometheus-dag-"));
         try {
-          const child = Bun.spawn([process.execPath, fileURLToPath(import.meta.url)], {
+          const child = Bun.spawn([process.execPath, ...hostShimPreloads, fileURLToPath(import.meta.url)], {
             env: { ...process.env, [CHILD]: name, PROMETHEUS_DAG_ROOT: root, HOME: root, PI_CODING_AGENT_DIR: join(root, "agent") },
             stdout: "pipe",
             stderr: "pipe",

@@ -16,6 +16,7 @@ import {
   RoadmapContract,
 } from "../plugins/omo-prometheus/src/roadmap-contract.ts";
 import { executionBlockReason, executionToolSourceBlockReason } from "../plugins/omo-prometheus/src/workflow.ts";
+import { hostShimPreloads } from "./test-host-shims.ts";
 
 const CHILD = "PROMETHEUS_ROADMAP_CASE";
 const THIS_FILE = fileURLToPath(import.meta.url);
@@ -850,7 +851,7 @@ if (process.env[CHILD]) {
       try {
         const root = join(home, "repo");
         await mkdir(root);
-        const child = Bun.spawn([process.execPath, THIS_FILE], {
+        const child = Bun.spawn([process.execPath, ...hostShimPreloads, THIS_FILE], {
           cwd: root,
           env: { ...process.env, HOME: home, PI_CODING_AGENT_DIR: join(home, "agent"), [CHILD]: name, PROMETHEUS_ROADMAP_ROOT: root },
           stdout: "pipe",
