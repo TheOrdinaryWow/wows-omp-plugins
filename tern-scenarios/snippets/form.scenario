@@ -3,7 +3,7 @@ settle button.pk-btn.primary
 window-focus on
 shot picker
 # expect-layout button.pk-btn.primary
-key Enter
+click "button.pk-btn.primary"
 settle .sf-overlay .sf-editor
 shot form-open
 # expect-layout div.sf.sf-overlay
@@ -17,10 +17,6 @@ shot edit
 # expect-layout button.sf.sf-button
 click ".sf-ov-end button.accent"
 settle-gone .sf-ov-end button.accent
-settle .sf-editor
+settle .pk-row[data-v$=':captured-note']
 shot saved
-# expect-layout div.sf.sf-editor
-submit "/snippets list"
-settle button[aria-label^='Open captured-note']
-shot saved-list
-# expect-layout button.sf.sf-button
+# expect-layout :captured-note.pk-row
