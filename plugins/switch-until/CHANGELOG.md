@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.4.0](https://github.com/TheOrdinaryWow/wows-omp-plugins/compare/switch-until@0.3.0...switch-until@0.4.0) (2026-12-21)
+
+
+### Features
+
+* **switch-until:** add native status view ([06da51d](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/06da51ddeac3b97ae2a599dd1e8d730b23894cb7))
+* **switch-until:** require explicit native switching ([30174c6](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/30174c6e669e639b5f634770dc9759403df5730f))
+
+
+### Bug Fixes
+
+* raise supported OMP floor to 19.8.1 ([eb1ab79](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/eb1ab79b579c0305422fe551dbf302cfe925c785))
+* **switch-until:** clarify pending model selection ([625fb78](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/625fb782ed91486b4e561a6260211fb0eab51242))
+* **switch-until:** size status close control for touch ([c9144be](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/c9144becb5187503f2404235e33ded906c637548))
+
 ## [0.3.0](https://github.com/TheOrdinaryWow/wows-omp-plugins/compare/switch-until@0.2.6...switch-until@0.3.0) (2026-12-13)
 
 

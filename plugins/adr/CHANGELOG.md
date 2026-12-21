@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.7.0](https://github.com/TheOrdinaryWow/wows-omp-plugins/compare/adr@0.6.0...adr@0.7.0) (2026-12-21)
+
+
+### Features
+
+* **adr:** improve native console and receipts ([ff77cd4](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/ff77cd4f0f76e65b416ebac81e17787143adceee))
+* publish the Tern pane in plugin state snapshots ([0ef7d71](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/0ef7d71a7f327f39a60ec43b5540e161125bb18f))
+
+
+### Bug Fixes
+
+* **adr:** keep native search keys in the field ([4457714](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/4457714fa18085317bffb4f3176b58626c02d48b))
+* **adr:** narrow optional detail nodes ([cefba0b](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/cefba0b00d961f79b368b74a3cc872f830de416f))
+* **adr:** return from write preview details with the keyboard ([5058c31](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/5058c31ba887c2ee33287074dcad94677551d989))
+* **adr:** size phone sheet close buttons for touch ([799009c](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/799009cbe132a0af896e59cf8971bce3f8293a37))
+* dock compact Tern actions and align shared layouts ([92f2e6a](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/92f2e6a260fcaacab75a99a17971e61f93481b30))
+* raise supported OMP floor to 19.8.1 ([eb1ab79](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/eb1ab79b579c0305422fe551dbf302cfe925c785))
+* size and align Tern console touch controls ([c84f9b7](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/c84f9b7baee16b662db85c8fcc81e2341c455200))
+
 ## [0.6.0](https://github.com/TheOrdinaryWow/wows-omp-plugins/compare/adr@0.5.7...adr@0.6.0) (2026-12-13)
 
 

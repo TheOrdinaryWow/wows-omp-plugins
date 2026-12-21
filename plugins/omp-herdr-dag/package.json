@@ -1,6 +1,6 @@
 {
   "name": "wows-omp-plugin-omp-herdr-dag",
-  "version": "0.7.9",
+  "version": "0.8.0",
   "type": "module",
   "private": true,
   "description": "Live todo, plan, Atlas and subagent dependency graphs in Tern, terminals and Herdr",

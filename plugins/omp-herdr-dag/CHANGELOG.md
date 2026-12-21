@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.8.0](https://github.com/TheOrdinaryWow/wows-omp-plugins/compare/omp-herdr-dag@0.7.9...omp-herdr-dag@0.8.0) (2026-12-21)
+
+
+### Features
+
+* **omp-herdr-dag:** collect run data without a Herdr pane ([ed9fd13](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/ed9fd1372763681667bd110f3818fd8438cb13eb))
+* **omp-herdr-dag:** open the dependency graph in Tern and the terminal ([9d6e9d9](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/9d6e9d9845c90810c8f407669e771f5d0d11285c))
+
+
+### Bug Fixes
+
+* **omp-herdr-dag:** coalesce graph updates and release closed views ([85232dc](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/85232dcde7be465e751fe5c339adee6d36412d36))
+* **omp-herdr-dag:** keep selection on visible graph cards ([7bb655a](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/7bb655a2804060fba031f19e10c092c89a8432d9))
+* **omp-herdr-dag:** restore graph selection after inspecting folded dependencies ([da9dcc0](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/da9dcc002a0917435ed719b7ed3f5ee86e91426d))
+* raise supported OMP floor to 19.8.1 ([eb1ab79](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/eb1ab79b579c0305422fe551dbf302cfe925c785))
+
 ## [0.7.9](https://github.com/TheOrdinaryWow/wows-omp-plugins/compare/omp-herdr-dag@0.7.8...omp-herdr-dag@0.7.9) (2026-12-13)
 
 

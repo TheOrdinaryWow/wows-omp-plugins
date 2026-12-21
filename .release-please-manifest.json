@@ -1,14 +1,14 @@
 {
-  "plugins/adr": "0.6.0",
-  "plugins/audit-goal": "0.4.13",
-  "plugins/find-console": "0.3.7",
-  "plugins/judge-dispatch": "0.9.10",
-  "plugins/omp-herdr-dag": "0.7.9",
-  "plugins/omo-prometheus": "0.33.6",
-  "plugins/omo-ultrawork": "0.9.0",
-  "plugins/omo-toolkit": "0.8.10",
-  "plugins/roadmap": "0.13.0",
-  "plugins/snippets": "0.3.0",
-  "plugins/switch-until": "0.3.0",
-  "tern/omp-workflows": "0.1.0"
+  "plugins/adr": "0.7.0",
+  "plugins/audit-goal": "0.5.0",
+  "plugins/find-console": "0.4.0",
+  "plugins/judge-dispatch": "0.10.0",
+  "plugins/omp-herdr-dag": "0.8.0",
+  "plugins/omo-prometheus": "0.34.0",
+  "plugins/omo-ultrawork": "0.10.0",
+  "plugins/omo-toolkit": "0.9.0",
+  "plugins/roadmap": "0.14.0",
+  "plugins/snippets": "0.4.0",
+  "plugins/switch-until": "0.4.0",
+  "tern/omp-workflows": "0.2.0"
 }

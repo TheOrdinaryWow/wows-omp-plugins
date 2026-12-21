@@ -24,6 +24,24 @@
 - Require final native task success after isolation postprocessing; reject early completion events and invalidate older receipts without final-result proof.
 - Accept a gate or verifier `outputSchema` sent as JSON text, the only form models on strict tool-schema providers such as OpenAI Responses can send; every such dispatch used to be refused.
 
+## [0.34.0](https://github.com/TheOrdinaryWow/wows-omp-plugins/compare/omo-prometheus@0.33.6...omo-prometheus@0.34.0) (2026-12-21)
+
+
+### Features
+
+* **omo-prometheus:** adapt Atlas views and add inspection links ([d859281](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/d859281bbcae2cb145a3b800bc74550b922ab9b0))
+* **omo-prometheus:** exercise Atlas navigation and live dock fixtures ([e49047c](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/e49047cd082ba59c0bdcf3848584fa93a135fd63))
+* publish the Tern pane in plugin state snapshots ([0ef7d71](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/0ef7d71a7f327f39a60ec43b5540e161125bb18f))
+* show structured JSON and prioritize key model table columns ([9167115](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/9167115f8660a7d21719f09a63e8fade9bbf4afa))
+
+
+### Bug Fixes
+
+* dock compact Tern actions and align shared layouts ([92f2e6a](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/92f2e6a260fcaacab75a99a17971e61f93481b30))
+* **omo-prometheus:** show the selected Atlas plan and its ID ([00c473c](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/00c473ccf69b35512e5c28e16619141ed0dd664c))
+* raise supported OMP floor to 19.8.1 ([eb1ab79](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/eb1ab79b579c0305422fe551dbf302cfe925c785))
+* size and align Tern console touch controls ([c84f9b7](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/c84f9b7baee16b662db85c8fcc81e2341c455200))
+
 ## [0.33.6](https://github.com/TheOrdinaryWow/wows-omp-plugins/compare/omo-prometheus@0.33.5...omo-prometheus@0.33.6) (2026-12-13)
 
 

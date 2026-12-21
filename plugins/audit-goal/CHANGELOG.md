@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.5.0](https://github.com/TheOrdinaryWow/wows-omp-plugins/compare/audit-goal@0.4.13...audit-goal@0.5.0) (2026-12-21)
+
+
+### Features
+
+* **audit-goal:** expose recorded rounds and findings in native sheets ([f64f81c](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/f64f81cff598d8a5ae1340143f65a2350dbe9d4d))
+* publish the Tern pane in plugin state snapshots ([0ef7d71](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/0ef7d71a7f327f39a60ec43b5540e161125bb18f))
+* show structured JSON and prioritize key model table columns ([9167115](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/9167115f8660a7d21719f09a63e8fade9bbf4afa))
+
+
+### Bug Fixes
+
+* **audit-goal:** navigate findings with the keyboard ([3208525](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/3208525b402e54682ba0de79cd9e037a68a94bc6))
+* **audit-goal:** preserve recorded verdicts when round limits change ([796d8d5](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/796d8d54fddfb28eb2111fab39415bd7365d4d05))
+* raise supported OMP floor to 19.8.1 ([eb1ab79](https://github.com/TheOrdinaryWow/wows-omp-plugins/commit/eb1ab79b579c0305422fe551dbf302cfe925c785))
+
 ## [0.4.13](https://github.com/TheOrdinaryWow/wows-omp-plugins/compare/audit-goal@0.4.12...audit-goal@0.4.13) (2026-12-13)
 
 
