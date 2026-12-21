@@ -1,6 +1,6 @@
 import { cp, mkdir, mkdtemp, readdir, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, relative, resolve } from "node:path";
+import { delimiter, join, relative, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
 
 import { REPO_ROOT, readCatalog } from "@/catalog.ts";
@@ -9,7 +9,9 @@ import { installPlugins, prepareRun, run, writeLauncher } from "./tern-shot-runt
 
 const USAGE = `Usage: bun run tern:shot <plugin> [scenario...] [--device desktop|phone|both] [--keep] [--omp PATH]
 
-Requires Tern 1.0.1-compatible tooling and omp. With no scenario names, runs all
+Requires Tern 1.0.1-compatible tooling and an installed omp. Without --omp it uses
+the first omp on PATH outside node_modules/.bin: the package-local npm build cannot
+load plugins that import @oh-my-pi/pi-natives (adr, roadmap, find-console). With no scenario names, runs all
 <name>.scenario files in tern-scenarios/<plugin>/. Optional <name>.desktop.scenario
 and <name>.phone.scenario files add steps after the shared scenario on that
 device. Use Tern commands such as run "/snippets", touch tap 1 X Y, and shot NAME.
@@ -21,9 +23,11 @@ Set fixtures in <name>.json to reuse another fixture stem in the same directory.
 If cwd/.tern-shot-seed exists in that overlay, it runs with bash and the
 isolated environment after installing plugins and before starting OMP.
 Optional <name>.json accepts plugins (additional catalog names), readyText
-(startup surface text, default: No default model selected), and persistSession
-(true to keep session data inside the scratch root during a run), or session
-(an existing session file relative to the scratch cwd, implies persistence).
+(text in the native surface's main region, default: No default model selected),
+and persistSession (true to keep session data inside the scratch root during a
+run), or session (an existing session file relative to the scratch cwd, implies
+persistence). For sessions with a model, set startup.quiet to false and use
+readyText "omp" to wait for the welcome card.
 Scenarios that need model replies are out of scope. --keep uses a unique scratch
 path and retains those files for inspection after all processes have exited.
 Ordinary runs give displayed paths a stable prefix per checkout and plugin.`;
@@ -33,6 +37,11 @@ const DEVICES = {
   desktop: { width: 1000, height: 760, scale: 1, setup: "" },
   phone: { width: 390, height: 844, scale: 2, setup: "phone\nhome-indicator 34\n" },
 };
+
+function installedOmp(): string | null {
+  const dirs = (process.env.PATH ?? "").split(delimiter).filter((dir) => !dir.endsWith(`${sep}node_modules${sep}.bin`));
+  return Bun.which("omp", { PATH: dirs.join(delimiter) });
+}
 
 async function optionalText(filename: string): Promise<string> {
   const file = Bun.file(filename);
@@ -194,7 +203,7 @@ async function main(): Promise<void> {
   );
   if (!scenarios.length) throw new Error(`No scenarios for ${plugin}`);
   const tern = Bun.which("tern");
-  const omp = Bun.which(values.omp ? resolve(values.omp) : "omp");
+  const omp = values.omp ? Bun.which(resolve(values.omp)) : installedOmp();
   if (!tern || !omp) throw new Error(`Executable not found: ${!tern ? "tern" : (values.omp ?? "omp")}`);
   const scratch = await makeScratch(plugin, values.keep ?? false);
   const abort = new AbortController();
