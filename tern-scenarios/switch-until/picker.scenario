@@ -1,4 +1,10 @@
 submit "/switch-until"
 settle .pk-row[data-v='openai/fixture-review']
+settle .pk-title > .t
+settle .pk-title > .sub
+settle .pk-search
 shot picker
 # expect-layout div#pk-openai/fixture-review.pk-row
+# expect-layout div.pk-title>span.t
+# expect-layout div.pk-title>span.sub
+# expect-layout div.pk-search

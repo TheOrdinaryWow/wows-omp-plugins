@@ -1,8 +1,10 @@
 tap .pk-row[data-v='openai/fixture-review']
 settle .pk-row.sel[data-v='openai/fixture-review']
+settle .pk-row.cur[data-v='openai/fixture-main'] .pk-cur
+settle button.pk-btn.primary[title^='Switch to Fixture Review']
 shot row-selected
 # expect-layout div#pk-openai/fixture-review.pk-row
-tap button.pk-btn.primary
+tap button.pk-btn.primary[title^='Switch to Fixture Review']
 settle .sf-input.focused
 shot goal
 # expect-layout div.sf.sf-input

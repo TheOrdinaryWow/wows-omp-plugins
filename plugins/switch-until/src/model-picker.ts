@@ -38,13 +38,39 @@ installNativeStylesheet(
     grid-row: 2;
     margin: 0;
   }
-  html.tn-phone .sf-picker[data-role="switch-until.picker"].ph.sz-md .pk-head {
-    grid-template-columns: minmax(0, 1fr);
-    padding: 4px 16px 8px;
+  .sf-picker[data-role="switch-until.picker"].ph.sz-md .pk-head:has(> .pk-search:not(.sf-hidden)) {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px 12px;
+    height: auto;
+    min-height: max-content;
+    padding: 16px 16px 8px;
   }
-  html.tn-phone .sf-picker[data-role="switch-until.picker"].ph.sz-md .pk-head > .pk-title {
+  .sf-picker[data-role="switch-until.picker"].ph.sz-md .pk-head:has(> .pk-search:not(.sf-hidden)) > .pk-title {
     grid-column: 1;
-    margin-right: 70px;
+    max-width: none;
+  }
+  .sf-picker[data-role="switch-until.picker"].ph.sz-md .pk-head .pk-title > :is(.t, .sub) {
+    white-space: normal;
+  }
+  .sf-picker[data-role="switch-until.picker"].ph.sz-md .pk-head > .pk-esc {
+    position: static;
+    grid-column: 2;
+    grid-row: 1;
+    align-self: start;
+  }
+  .sf-picker[data-role="switch-until.picker"].ph .pk-row.sel:not(.grp) {
+    box-shadow: inset 0 0 0 2px var(--accent);
+  }
+  .sf-picker[data-role="switch-until.picker"].ph .pk-row.sel:not(.grp, .cur) {
+    background-color: color-mix(in srgb, var(--accent) 12%, transparent);
+  }
+  .sf-picker[data-role="switch-until.picker"] .pk-btn.primary {
+    min-width: 0;
+    flex-shrink: 1;
+  }
+  .sf-picker[data-role="switch-until.picker"] .pk-btn.primary > .lbl {
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   `,
 );
@@ -290,11 +316,20 @@ export function modelPickerView(options: ModelPickerOptions): UiNode {
     total: entries.length,
     empty: () => (entries.length === 0 ? "No models available" : "No models match"),
     level,
-    actions: (): TspPickerAction[] => [
-      ...(query() ? [{ id: "clear", label: "Clear search", keys: ["esc"], end: true }] : []),
-      { id: "close", label: "Cancel", keys: query() ? undefined : ["esc"], end: true },
-      { id: "pick", label: "Switch", keys: ["enter"], primary: true, disabled: selected() === null ? true : undefined },
-    ],
+    actions: (): TspPickerAction[] => {
+      const model = selectedModel();
+      return [
+        ...(query() ? [{ id: "clear", label: "Clear search", keys: ["esc"], end: true }] : []),
+        { id: "close", label: "Cancel", keys: query() ? undefined : ["esc"], end: true },
+        {
+          id: "pick",
+          label: native && model ? `Switch to ${model.name}` : "Switch",
+          keys: ["enter"],
+          primary: true,
+          disabled: model ? undefined : true,
+        },
+      ];
+    },
     term: () => {
       const shown = slider();
       const steps = shown && !shown.disabled ? " · ←→ thinking" : "";

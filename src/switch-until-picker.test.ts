@@ -147,10 +147,18 @@ describe("switch-until model picker", () => {
     setNativeRenderingForTest(true);
     try {
       const { term, picked, view } = open(100);
+      expect(view.props()).toMatchObject({
+        actions: expect.arrayContaining([expect.objectContaining({ id: "pick", label: "Switch to Claude Sonnet Test" })]),
+      });
       const item = "anthropic/claude-opus-test";
       view.handlers.onSelect?.(item, { type: "select", key: "", item });
       view.handlers.onActivate?.(item, { type: "activate", key: "", item });
-      expect(view.props()).toMatchObject({ selected: item, level: { value: "off" } });
+      expect(view.props()).toMatchObject({
+        current: ["anthropic/claude-sonnet-test"],
+        selected: item,
+        level: { value: "off" },
+        actions: expect.arrayContaining([expect.objectContaining({ id: "pick", label: "Switch to Claude Opus Test" })]),
+      });
       expect(picked.model).toBeUndefined();
       if (commit === "enter") term.press("enter");
       else view.handlers.onAction?.("pick", { type: "action", key: "", act: "pick", mods: [] });
