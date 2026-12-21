@@ -1,8 +1,9 @@
-touch tap 1 52 106
-plugins expect "Open transcript"
-touch tap 1 52 106
-plugins expect "1 finished · folded"
-touch tap 1 195 450
-plugins expect "Open transcript"
-touch tap 1 100 616
+tap .omp-herdr-dag-toolbar .sf-button
+settle [data-role="omp.herdr-dag.transcript-open"]
+tap .omp-herdr-dag-toolbar .sf-button
+settle .omp-herdr-dag-folded
+tap .omp-herdr-dag-node[data-state="accent"]
+settle [data-role="omp.herdr-dag.transcript-open"]
+tap [data-role="omp.herdr-dag.transcript-open"]
+settle .omp-herdr-dag-transcript-body
 plugins expect "Malformed inputs now report the position"

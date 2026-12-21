@@ -247,6 +247,13 @@ export class DagConsole {
       else this.#critical = !this.#critical;
     }
     this.#project();
+    if (option === "fold" && this.#selected) {
+      const order = this.#order();
+      if (!order.includes(this.#selected)) {
+        this.#selected = order[0];
+        this.#reveal++;
+      }
+    }
     this.#revision.update((n) => n + 1);
   }
 
@@ -305,7 +312,9 @@ export class DagConsole {
     if (delta || page) this.#move(delta || page * this.#capacity());
     else if (key.id === "enter") {
       const selected = this.#selection();
-      const id = selected.id ?? selected.following ?? this.#order()[0];
+      const order = this.#order();
+      const current = selected.id ?? selected.following;
+      const id = current && order.includes(current) ? current : order[0];
       if (id) this.#inspect(id);
     } else if (char === "[" || char === "]") {
       const tabs = this.#tabs();

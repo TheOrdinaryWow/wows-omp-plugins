@@ -8,15 +8,19 @@ plugins expect "demo/parser-model · 62%"
 shot graph
 # expect-layout omp-herdr-dag-board
 # expect-layout omp-herdr-dag-dependency
-click [data-role="omp.herdr-dag.toggle-c"]
-plugins expect "1 finished · folded"
+key Left
+settle .omp-herdr-dag-node[data-state="success"][aria-pressed="true"]
+key c
+settle .omp-herdr-dag-folded
+settle .omp-herdr-dag-node[data-state="accent"][aria-pressed="true"]
 shot folded
 # expect-layout omp-herdr-dag-folded
-click .omp-herdr-dag-node[data-state="accent"]
-plugins expect "Open transcript"
+key Enter
+settle [data-role="omp.herdr-dag.transcript-open"]
 shot detail
 # expect-layout omp-herdr-dag-task-detail
 key Enter
+settle .omp-herdr-dag-transcript-body
 plugins expect "Malformed inputs now report the position"
 shot transcript
 # expect-layout omp-herdr-dag-transcript-body

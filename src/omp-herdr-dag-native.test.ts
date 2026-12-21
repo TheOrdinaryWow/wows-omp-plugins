@@ -157,6 +157,38 @@ test("terminal fallback follows the running node and opens its detail and read-o
   }
 });
 
+test.each([false, true])("folding the selected node keeps Enter on visible cards (all folded: %s)", (allFinished) => {
+  const size = { columns: 78, rows: 28 };
+  const data = snapshot("");
+  if (allFinished) {
+    const finished = { ...run, nodes: run.nodes.map((node) => ({ ...node, state: "done" as const })) };
+    data.runs = projectRuns([finished], undefined, []);
+    data.tasks = [];
+  }
+  const view = new DagConsole({ native: false, size: () => size, done: () => {} }, data, { runId: run.id });
+  const terminal = createTestTerminal(() => ({ layer: h("overlay", { size: "full", role: "omp.sheet.bare" }, view.node) }), size);
+  const screen = () => terminal.screen().join("\n");
+  try {
+    terminal.focus(view.node);
+    terminal.press("down");
+    expect(screen()).toContain("› [Done] Review the input");
+    terminal.press("c");
+    expect(screen()).toContain("Prepare  ·  1 finished (folded)");
+    expect(screen()).not.toContain("› [Done] Review the input");
+    if (!allFinished) expect(screen()).toContain("› [Running] Parse the input");
+    terminal.press("enter");
+    if (allFinished) {
+      expect(screen()).toContain("Prepare  ·  1 finished (folded)");
+      expect(screen()).not.toContain("Task details");
+    } else {
+      expect(screen()).toContain("Task details");
+      expect(screen()).toContain("Status: Running");
+    }
+  } finally {
+    terminal.dispose();
+  }
+});
+
 test("closing each terminal graph releases its reactive terminal size reader", async () => {
   const size = signal({ columns: 80, rows: 26 });
   let readers = 0;
