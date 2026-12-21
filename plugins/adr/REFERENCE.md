@@ -168,8 +168,10 @@ IDs come from `<git common dir>/adr/counters.json`, `{"v":1,"adr":N}`, shared by
 | --- | --- |
 | RPC (`--mode rpc`, `rpc-ui`) and ACP | The inline menu and dialogs whatever `uiMenu` says, sent as `select`, `input` and `editor` requests. ACP clients may show notices only in their log. |
 | No UI (`--no-ui`, print, JSON, SDK) | No dialogs. Bare `/adr` prints the list and usage; use the subcommands. Notices and errors become displayed session messages. |
-| Tern | The console and the `/adr init` preview open as native sheets: click a status tab to filter, click an ADR or file to select it (double-click to choose it), and use the buttons for the same actions as the keys. The keys keep working. `adr_*` tool calls show as native cards (an ADR table with colored statuses, one ADR's metadata over a foldable record, changed files, check diagnostics), and `/adr` messages carry readable titles such as "ADR check". |
+| Tern | The console and `/adr init` preview are native sheets with a list/detail split on wide panes and separate list and detail pages with Back on narrow panes. The console has an editable search field, status filter and decision/admin menus. Selecting or activating a row opens its detail; write approval remains a separate Write action. Tool cards prioritize ADR ID and status in narrow tables, show full file paths on hover and fold long diagnostic lists. |
 | Any host | `/adr visualize` sends its address as a displayed message. The browser opens only when the host has a UI. |
+
+ADR receipts and tool cards expose Open ADR actions that load the selected record in a read-only console. The terminal also supports Markdown links of the form `[ADR-0001](adr:ADR-0001)` when the host's extension link handling is enabled. The URL must consist of `adr:` followed by the canonical ADR ID (`ADR-` and at least four decimal digits, with a positive number). Paths, query strings, fragments and other schemes are refused. The ID is resolved in the active repository. In Tern, use the card actions to open records.
 
 The inline write preview uses an approval select. Only `Write N file(s)` authorizes the write.
 

@@ -1,0 +1,18 @@
+touch tap 1 79 290
+wait 1500
+shot linked-detail
+# expect-layout adr-console-layout-back
+touch tap 1 364 99
+wait 750
+run "/adr"
+wait 1000
+shot list-page
+# expect-layout adr-console-layout-list
+touch tap 1 180 250
+wait 1500
+shot detail-page
+# expect-layout adr-console-layout-back
+touch tap 1 45 156
+wait 1500
+shot back-to-list
+# expect-layout adr-console-layout-list

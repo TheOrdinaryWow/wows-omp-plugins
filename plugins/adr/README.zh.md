@@ -91,7 +91,7 @@ omp plugin install adr@wows-omp-plugins
 
 `/adr init` 的预览也是同样的布局，左边是文件列表。按 Shift+W 写入，按 Esc 放弃。
 
-在 [Tern](https://docs.stencil.so/tern/) 中，控制台和预览以原生面板打开，按钮可以直接点击。代理的 ADR 工具调用在终端和 Tern 里都会显示成易读的卡片。
+在 [Tern](https://docs.stencil.so/tern/) 中，控制台提供搜索框、状态筛选和操作菜单。宽屏时列表与正文并排显示；手机或窄屏时，点击决策或预览文件阅读详情，再用 Back 返回列表。写入预览保留 Write 和 Cancel 按钮。在 Tern 或终端里，可以通过回执和工具卡片上的 Open ADR 重新打开决策阅读。
 
 ### 代理做了什么
 

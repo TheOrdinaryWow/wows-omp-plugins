@@ -65,10 +65,11 @@ function nodes(root: UiNode): UiNode[] {
 const byKey = (root: UiNode, key: string) => nodes(root).find((node) => node.key() === key);
 const props = (node: UiNode | undefined) => (node?.props() ?? {}) as Record<string, unknown>;
 const items = (root: UiNode, key: string) => byKey(root, key)?.children() ?? [];
-const acts = (root: UiNode) =>
+const actions = (root: UiNode) =>
   nodes(root)
-    .filter((node) => node.kind === "button")
-    .map((node) => (props(node).actions as { click?: string } | undefined)?.click);
+    .filter((node) => node.kind === "menu")
+    .flatMap((node) => (props(node).items ?? []) as { id: string }[])
+    .map((item) => item.id);
 const texts = (root: UiNode) =>
   nodes(root)
     .filter((node) => node.kind === "md" || node.kind === "code")
@@ -96,31 +97,29 @@ test("the console is a large modal sheet listing ADRs with status tones and the 
     role: "omp.overlay.adr.console",
     size: "lg",
     modal: true,
-    head: "ADR · 1 proposed, 1 accepted, 1 superseded",
+    head: "ADR",
+    meta: "1 proposed, 1 accepted, 1 superseded",
   });
   const list = items(view.root, "adrs");
   expect(list.map((row) => row.key())).toEqual(["ADR-0001", "ADR-0002", "ADR-0003"]);
   expect(props(byKey(view.root, "adrs")).selected).toBe("ADR-0001");
   expect(list.map((row) => props(row).tone)).toEqual(["success", "warning", "muted"]);
   expect(list.map((row) => props(row).icon)).toEqual(["check", "clock", "forward"]);
-  expect(props(byKey(view.root, "filter")).active).toBe("all");
+  expect(byKey(view.root, "search")?.kind).toBe("input");
   expect(texts(view.root).join("\n")).toMatch(/Why ADR-0001/);
-  // Offered decisions only, plus the global tools and close.
-  expect(acts(view.root)).toEqual(expect.arrayContaining(["new", "check", "check-fix", "close", "decide", "reject", "supersede"]));
-  expect(acts(view.root)).not.toContain("accept");
+  expect(actions(view.root)).toEqual(expect.arrayContaining(["new", "check", "check-fix", "reject", "supersede"]));
+  expect(actions(view.root)).not.toContain("accept");
 });
 
-test("the sheet's line extent is fixed from the terminal height and follows a resize", () => {
+test("native sheets are not fixed to terminal line counts", () => {
   const size = signal({ columns: 100, rows: 24 });
   const resizing = { size: () => size() };
   for (const view of [new AdrConsole(entries, { query: "" }, resizing, () => {}), new AdrPreview("Write these", [], resizing, () => {})]) {
     size.set({ columns: 100, rows: 24 });
     const screen = view.root.children()[0];
-    expect(props(screen).min).toEqual({ h: "16lines" });
-    expect(props(screen).max).toEqual({ h: "16lines" });
+    expect(props(screen).max).toBeUndefined();
     size.set({ columns: 100, rows: 70 });
-    expect(props(screen).min).toEqual({ h: "62lines" });
-    expect(props(screen).max).toEqual({ h: "62lines" });
+    expect(props(screen).max).toBeUndefined();
   }
 });
 
@@ -149,7 +148,7 @@ test("clicks produce the same results as the keys", () => {
   act(clicked.view, "decide");
   act(clicked.view, "accept");
   act(clicked.view, "new");
-  expect(clicked.results).toEqual(keyed.results);
+  expect(clicked.results.map(({ result }) => result)).toEqual(keyed.results.map(({ result }) => result));
   expect(clicked.results.map(({ result }) => result)).toEqual([
     { kind: "decide", id: "ADR-0002" },
     { kind: "action", action: "accept", id: "ADR-0002" },
@@ -158,7 +157,33 @@ test("clicks produce the same results as the keys", () => {
 
   const activated = mount();
   select(activated.view, "adrs", "ADR-0003", "activate");
-  expect(activated.results.map(({ result }) => result)).toEqual([{ kind: "decide", id: "ADR-0003" }]);
+  expect(activated.results).toEqual([]);
+  expect(texts(activated.view.root).join("\n")).toContain("Why ADR-0003");
+  expect(props(byKey(activated.view.root, "panes")).class).toContain("show-detail");
+  byKey(activated.view.root, "back")?.handlers.onAction?.("click", { type: "action", key: "back", act: "click", mods: [] });
+  expect(props(byKey(activated.view.root, "panes")).class).not.toContain("show-detail");
+  expect(props(byKey(activated.view.root, "adrs")).selected).toBe("ADR-0003");
+});
+
+test("typing in the search field filters ADRs and Enter opens the matching record", () => {
+  const { view, results } = mount();
+  const search = byKey(view.root, "search");
+  search?.handlers.onEdit?.({ type: "edit", key: "search", from: 0, to: 0, text: "Cache READS", cursor: 11, len: 0 });
+  expect(items(view.root, "adrs").map((row) => row.key())).toEqual(["ADR-0003"]);
+  byKey(view.root, "search")?.handlers.onKey?.(key("enter"));
+  expect(props(byKey(view.root, "panes")).class).toContain("show-detail");
+  expect(texts(view.root).join("\n")).toContain("Why ADR-0003");
+  expect(results).toEqual([]);
+});
+
+test("a decision selected from a large native list keeps its path and actions reachable", () => {
+  const list = Array.from({ length: 205 }, (_, index) => entry(`ADR-${String(index + 1).padStart(4, "0")}`, "proposed", ["accept"]));
+  const { view, results } = mount({ query: "" }, list);
+  select(view, "adrs", "ADR-0205");
+  expect(props(byKey(view.root, "path")).spans).toContainEqual({ t: "docs/adr/0205.md", s: "path" });
+  expect(actions(view.root)).toContain("accept");
+  act(view, "accept");
+  expect(results[0]?.result).toEqual({ kind: "action", action: "accept", id: "ADR-0205" });
 });
 
 test("filter tabs narrow the list, refused decisions explain why, and close follows Esc", () => {
@@ -168,9 +193,13 @@ test("filter tabs narrow the list, refused decisions explain why, and close foll
   expect((props(message).spans as TspSpan[])[0]).toMatchObject({ t: "Accept is not available for ADR-0003 (superseded)", s: "error" });
   expect(results).toEqual([]);
 
-  select(view, "filter", "superseded");
+  byKey(view.root, "status-filter")?.handlers.onAction?.("superseded", {
+    type: "action",
+    key: "status-filter",
+    act: "superseded",
+    mods: [],
+  });
   expect(byKey(view.root, "message")).toBeUndefined();
-  expect(props(byKey(view.root, "filter")).active).toBe("superseded");
   expect(items(view.root, "adrs").map((row) => row.key())).toEqual(["ADR-0003"]);
 
   // The first close clears the search, as Esc does; the second closes with the filter kept.
@@ -188,7 +217,7 @@ test("the preview lists Write, the files and Cancel, shows the selected file, an
   const results: boolean[] = [];
   const view = new AdrPreview("Write these", files, host, (write) => results.push(write));
   expect(props(view.root)).toMatchObject({ role: "omp.overlay.adr.preview", size: "lg", head: "ADR · write preview" });
-  expect(items(view.root, "rows").map((row) => row.key())).toEqual(["r0", "r1", "r2", "r3"]);
+  expect(items(view.root, "rows").map((row) => row.key())).toEqual(["r1", "r2"]);
   expect(props(byKey(view.root, "rows")).selected).toBe("r1");
   expect(texts(view.root)).toEqual(["status: proposed", "# Cache\n\nBody."]);
 
@@ -197,14 +226,14 @@ test("the preview lists Write, the files and Cancel, shows the selected file, an
   press(view, "pageDown");
   expect(byKey(view.root, "body-scroll")?.children()[0]?.scroll()).toMatchObject({ by: "page-down" });
 
-  // Activating a file only explains, as Enter does; Cancel and Write resolve.
   select(view, "rows", "r1", "activate");
   expect(results).toEqual([]);
-  expect(byKey(view.root, "message")).toBeDefined();
+  expect(props(byKey(view.root, "panes")).class).toContain("show-detail");
   select(view, "rows", "r3", "activate");
+  expect(results).toEqual([]);
   act(view, "write");
   act(view, "cancel");
-  expect(results).toEqual([false, true, false]);
+  expect(results).toEqual([true, false]);
 });
 
 test("the preview shows written files without the managed-by comment or generated-block markers", async () => {

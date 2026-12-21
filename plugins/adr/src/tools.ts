@@ -264,7 +264,12 @@ export async function checkReceipt(repo: AdrRepo, fix = false, signal?: AbortSig
   };
 }
 
-export function registerTools(pi: ExtensionAPI, changed: (ctx: ExtensionContext) => void, resolver: () => StageResolver | undefined): void {
+export function registerTools(
+  pi: ExtensionAPI,
+  changed: (ctx: ExtensionContext) => void,
+  resolver: () => StageResolver | undefined,
+  open?: (url: string) => void,
+): void {
   const z = pi.zod;
   const sections = z.object({
     context: z.string(),
@@ -310,7 +315,7 @@ export function registerTools(pi: ExtensionAPI, changed: (ctx: ExtensionContext)
       "List architecture decision records with an optional status filter, or read one ADR's full text and supersession chain by id.",
     parameters: statusParameters,
     approval: "read",
-    ...statusCard,
+    ...statusCard(open),
     async execute(_id, params: typeof statusParameters.infer, _signal, _onUpdate, ctx) {
       return run(ctx, (repo) => statusReceipt(repo, params));
     },
@@ -323,7 +328,7 @@ export function registerTools(pi: ExtensionAPI, changed: (ctx: ExtensionContext)
       "Create MADR decisions, revise proposed ADRs, set status, supersede, manage dated notes or link a stage. note requires id and text and reports its zero-based Note index. revise_note requires id, index and text; delete_note requires id and index. Notes can be appended at any ADR status; only notes absent from HEAD can be revised or deleted. Committed notes remain append-only. link requires id; stage sets or changes the link, omitted stage clears it, at any ADR status. Setting a stage needs the roadmap resolver. Subagents create only proposed ADRs and cannot set status, supersede or link.",
     parameters: manageParameters,
     approval: "write",
-    ...manageCard,
+    ...manageCard(open),
     async execute(_id, params: typeof manageParameters.infer, signal, _onUpdate, ctx) {
       return run(ctx, async (repo) => {
         const result = await manage(repo.repoRoot, ctx.agent.kind, params, { signal, resolver: resolver() });

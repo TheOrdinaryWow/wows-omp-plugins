@@ -113,7 +113,7 @@ export function registerCommands(
 
   function show(customType: string, receipt: Receipt, footer?: string): void {
     const text = toolResult(receipt).content.map((part) => part.text);
-    pi.sendMessage({ customType, content: [...text, ...(footer ? [footer] : [])].join("\n"), display: true });
+    pi.sendMessage({ customType, content: [...text, ...(footer ? [footer] : [])].join("\n"), details: receipt, display: true });
   }
 
   function find(model: AdrModel, id: string): AdrDoc {

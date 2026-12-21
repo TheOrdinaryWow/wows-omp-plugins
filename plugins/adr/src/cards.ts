@@ -5,6 +5,7 @@ import type { TspText, TspTone } from "@oh-my-pi/pi-wire";
 import type { Diagnostic } from "#src/check.ts";
 import { STATUS_TONE } from "#src/console.ts";
 import { type AdrStatus, STATUSES } from "#src/documents.ts";
+import { parseAdrLink } from "#src/links.ts";
 import type { AdrDetail, AdrListEntry, Receipt, ReceiptView } from "#src/tools.ts";
 import { h, kv, span } from "#src/tsp.ts";
 
@@ -118,7 +119,36 @@ function plural(count: number, word: string): string {
   return `${count} ${word}${count === 1 ? "" : "s"}`;
 }
 
-/** File name first, its directory as the dim detail that gives way first; the full path in the tooltip. */
+function openButtons(receipt: Receipt | undefined, open?: (url: string) => void): UiNode | undefined {
+  if (!receipt?.ok || !open) return undefined;
+  const view = receipt.view;
+  const ids =
+    view?.kind === "adr"
+      ? [view.adr.id]
+      : view?.kind === "write"
+        ? view.ids
+        : view?.kind === "list"
+          ? view.adrs.slice(0, 1).map((adr) => adr.id)
+          : [];
+  const valid = ids.filter((id) => parseAdrLink(`adr:${id}`) !== undefined);
+  if (!valid.length) return undefined;
+  if (view?.kind === "list")
+    return h("button", { key: "open-adrs", role: "omp.adr.open-adrs", text: "Open ADRs", onAction: () => open(`adr:${valid[0]}`) });
+  return h(
+    "row",
+    { key: "open-actions", wrap: true, gap: "sm" },
+    valid.map((id) =>
+      h("button", {
+        key: id,
+        role: "omp.adr.open-adr",
+        text: valid.length === 1 ? "Open ADR" : `Open ${id}`,
+        title: `Open ${id}`,
+        onAction: () => open(`adr:${id}`),
+      }),
+    ),
+  );
+}
+
 function filesList(paths: readonly string[], key: string): UiNode {
   return h(
     "list",
@@ -131,6 +161,7 @@ function filesList(paths: readonly string[], key: string): UiNode {
         ...(slash > 0 ? { detail: path.slice(0, slash) } : {}),
         icon: "file",
         title: path,
+        hovercard: { k: "text", p: { spans: [span(path, "path")], wrap: "word" } },
       });
     }),
   );
@@ -171,10 +202,10 @@ function adrTable(adrs: readonly AdrListEntry[]): UiNode {
     key: "adrs",
     role: "omp.adr.list",
     cols: [
-      { id: "id", head: "ADR" },
-      { id: "title", head: "Title", grow: 1, truncate: "end" },
-      { id: "status", head: "Status" },
-      { id: "date", head: "Date", priority: 1 },
+      { id: "id", head: "ADR", priority: 3 },
+      { id: "title", head: "Title", grow: 1, truncate: "end", priority: 1 },
+      { id: "status", head: "Status", priority: 2 },
+      { id: "date", head: "Date", priority: 0 },
       ...(staged ? [{ id: "stage", head: "Stage", priority: 0 }] : []),
     ],
     rows: adrs.map((adr) => ({
@@ -238,7 +269,7 @@ function statusTarget(args: Args): string {
   return status ? `list ${status}` : "list";
 }
 
-function statusResult(result: CardResult, options: CardOptions, args: Args): UiNode | undefined {
+function statusResult(result: CardResult, options: CardOptions, args: Args, open?: (url: string) => void): UiNode | undefined {
   const target = statusTarget(args);
   const receipt = receiptOf(result.details);
   if (!receipt) return textCard({ target }, result);
@@ -246,16 +277,16 @@ function statusResult(result: CardResult, options: CardOptions, args: Args): UiN
   const adr = viewOf(receipt, "adr")?.adr;
   if (adr)
     return card({ target: adr.id, badges: [{ text: adr.status, tone: STATUS_TONE[adr.status] }] }, undefined, [
+      openButtons(receipt, open),
       ...adrBody(adr, receipt.warnings, options.expanded),
     ]);
   const listed = viewOf(receipt, "list");
   if (listed) {
     const shown = listed.status ? listed.adrs.length : undefined;
-    return card(
-      { target, meta: shown !== undefined ? [plural(shown, listed.status ?? "ADR")] : countsMeta(listed.counts) },
-      undefined,
-      listBody(listed, receipt.warnings),
-    );
+    return card({ target, meta: shown !== undefined ? [plural(shown, listed.status ?? "ADR")] : countsMeta(listed.counts) }, undefined, [
+      openButtons(receipt, open),
+      ...listBody(listed, receipt.warnings),
+    ]);
   }
   return textCard({ target }, result);
 }
@@ -291,7 +322,7 @@ function manageTarget(args: Args): string {
   }
 }
 
-function manageResult(result: CardResult, args: Args): UiNode | undefined {
+function manageResult(result: CardResult, args: Args, open?: (url: string) => void): UiNode | undefined {
   const target = manageTarget(args);
   const receipt = receiptOf(result.details);
   if (!receipt) return textCard({ target }, result);
@@ -308,6 +339,7 @@ function manageResult(result: CardResult, args: Args): UiNode | undefined {
     unchanged ? "muted" : undefined,
     [
       prose(receipt.summary, unchanged ? "muted" : "strong"),
+      openButtons(receipt, open),
       files.length ? filesList(files, "changed") : undefined,
       files.length ? prose("Commit these files per the project's rules.", "muted") : undefined,
       warningsSection(receipt.warnings),
@@ -329,6 +361,7 @@ function diagnosticsList(diagnostics: readonly Diagnostic[]): UiNode {
         icon: SEVERITY_ICON[diagnostic.severity],
         tone: diagnostic.severity === "error" ? "error" : "warning",
         title: `${diagnostic.severity}: ${diagnostic.rule} — ${diagnostic.path}: ${diagnostic.message}${diagnostic.fixable ? " (fix: true repairs it)" : ""}`,
+        hovercard: { k: "text", p: { text: `${diagnostic.rule} — ${diagnostic.path}: ${diagnostic.message}`, wrap: "word" } },
       }),
     ),
   );
@@ -352,27 +385,51 @@ function checkResult(result: CardResult, args: Args): UiNode | undefined {
   if (!receipt) return textCard({ target }, result);
   const diagnostics = viewOf(receipt, "check")?.diagnostics;
   if (!diagnostics) return receipt.ok ? textCard({ target }, result) : failureCard({ target }, receipt);
-  const head = { target, meta: severityMeta(diagnostics) };
-  if (!receipt.ok) return card(head, "error", [diagnosticsList(diagnostics), ...receipt.hints.map((hint) => prose(hint, "muted"))]);
-  const regenerated = receipt.changedFiles;
-  return card(head, diagnostics.length ? "warning" : "success", [
-    prose(regenerated.length ? "Regenerated the ADR index; ADR check passed." : "ADR check passed.", "success"),
-    diagnostics.length ? diagnosticsList(diagnostics) : undefined,
-    regenerated.length ? filesList(regenerated, "regenerated") : undefined,
-  ]);
+  return card(
+    { target, meta: severityMeta(diagnostics) },
+    receipt.ok ? (diagnostics.length ? "warning" : "success") : "error",
+    checkBody(receipt, diagnostics),
+  );
 }
 
-export const statusCard = {
-  renderCall: (args: Args) => card({ target: statusTarget(args) }, undefined),
-  renderResult: (result: CardResult, options: CardOptions, _theme: unknown, args?: Args) => statusResult(result, options, args),
-  mergeCallAndResult: true,
-};
+function checkBody(receipt: Receipt, diagnostics: readonly Diagnostic[]): Array<UiNode | undefined> {
+  const errors = diagnostics.filter((diagnostic) => diagnostic.severity === "error").length;
+  const facts = kv([
+    ["Status", [span(receipt.ok ? "Passed" : "Failed", receipt.ok ? "success" : "error")]],
+    ["Errors", String(errors)],
+    ["Warnings", String(diagnostics.length - errors)],
+  ]);
+  const messages =
+    nativeRendering() && diagnostics.length > 5
+      ? h(
+          "section",
+          { key: "diagnostic-details", head: `${diagnostics.length} diagnostics`, collapsible: true, collapsed: true },
+          diagnosticsList(diagnostics),
+        )
+      : diagnostics.length
+        ? diagnosticsList(diagnostics)
+        : undefined;
+  if (!receipt.ok) return [facts, messages, ...receipt.hints.map((hint) => prose(hint, "muted"))];
+  const regenerated = receipt.changedFiles;
+  return [
+    prose(regenerated.length ? "Regenerated the ADR index; ADR check passed." : "ADR check passed.", "success"),
+    facts,
+    messages,
+    regenerated.length ? filesList(regenerated, "regenerated") : undefined,
+  ];
+}
 
-export const manageCard = {
-  renderCall: (args: Args) => card({ target: manageTarget(args) }, undefined),
-  renderResult: (result: CardResult, _options: CardOptions, _theme: unknown, args?: Args) => manageResult(result, args),
+export const statusCard = (open?: (url: string) => void) => ({
+  renderCall: (args: Args) => card({ target: statusTarget(args) }, undefined),
+  renderResult: (result: CardResult, options: CardOptions, _theme: unknown, args?: Args) => statusResult(result, options, args, open),
   mergeCallAndResult: true,
-};
+});
+
+export const manageCard = (open?: (url: string) => void) => ({
+  renderCall: (args: Args) => card({ target: manageTarget(args) }, undefined),
+  renderResult: (result: CardResult, _options: CardOptions, _theme: unknown, args?: Args) => manageResult(result, args, open),
+  mergeCallAndResult: true,
+});
 
 export const checkCard = {
   renderCall: (args: Args) => card({ target: checkTarget(args) }, undefined),
@@ -393,14 +450,21 @@ export const MESSAGE_TITLES: Readonly<Record<string, string>> = {
 };
 
 /** The host's message card with a readable title in place of the customType, in Tern and plain terminals alike. */
-export function registerMessageTitles(pi: Pick<ExtensionAPI, "registerMessageRenderer">): void {
+export function registerMessageTitles(pi: Pick<ExtensionAPI, "registerMessageRenderer">, open?: (url: string) => void): void {
   for (const [customType, title] of Object.entries(MESSAGE_TITLES)) {
     pi.registerMessageRenderer(customType, (message) => {
+      const receipt = receiptOf(message.details);
+      const diagnostics = receipt && viewOf(receipt, "check")?.diagnostics;
       const text =
         typeof message.content === "string"
           ? message.content
           : message.content.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n");
-      return h("card", { head: [span(title, "customMessageLabel strong")] }, h("md", { text }));
+      return h(
+        "card",
+        { head: [span(title, "customMessageLabel strong")] },
+        openButtons(receipt, open),
+        receipt && diagnostics ? checkBody(receipt, diagnostics) : h("md", { text }),
+      );
     });
   }
 }

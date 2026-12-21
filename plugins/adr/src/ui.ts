@@ -23,6 +23,7 @@ export interface MenuEntry {
 export interface MenuOptions {
   selectedId?: string;
   message?: ConsoleMessage;
+  readOnly?: boolean;
 }
 export interface PreviewFile {
   /** Repository-relative path. */
@@ -216,14 +217,14 @@ export function createTuiUi(ctx: AdrUiContext, pi: AdrMessenger, uiMenu: UiMenu)
   /** Filter and search persist while this UI lives, i.e. across re-opens within one /adr command. */
   let consoleState: ConsoleState = { query: "" };
 
-  /** Enter on an ADR asks which decision to record in the small dialog; Back returns to the console. */
   async function consoleMenu(entries: MenuEntry[], options: MenuOptions): Promise<MenuChoice | undefined> {
-    if (options.selectedId) consoleState = { ...consoleState, selectedId: options.selectedId };
+    if (options.readOnly) consoleState = { query: "", selectedId: options.selectedId, showDetail: true };
+    else if (options.selectedId) consoleState = { ...consoleState, selectedId: options.selectedId };
     let message = options.message;
     const items = entries.map((entry) => ({ ...entry, offered: decisions(entry.record).map(([, action]) => action) }));
     for (;;) {
       const [result, state] = await fullscreenView<[ConsoleResult, ConsoleState]>(
-        (host, done) => new AdrConsole(items, consoleState, host, (picked, next) => done([picked, next]), message).root,
+        (host, done) => new AdrConsole(items, consoleState, host, (picked, next) => done([picked, next]), message, options.readOnly).root,
       );
       consoleState = state;
       message = undefined;

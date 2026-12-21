@@ -1,0 +1,9 @@
+startup:
+  quiet: false
+  checkUpdate: false
+providers:
+  cacheWarming: off
+enabledModels:
+  - openai/fixture-main
+modelRoles:
+  default: openai/fixture-main

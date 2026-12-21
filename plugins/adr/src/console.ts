@@ -6,6 +6,7 @@ import { currentTheme } from "@oh-my-pi/pi-tui/theme/runtime";
 import type { TspSpan } from "@oh-my-pi/pi-wire";
 
 import { type AdrRecord, type AdrStatus, STATUSES, withoutManagedLines } from "#src/documents.ts";
+import { createTernLayout } from "#src/tern-layout.ts";
 import { type Attrs, h, kv, span } from "#src/tsp.ts";
 
 /** One line under the console body; failures render in the error color. */
@@ -48,13 +49,14 @@ export interface ConsoleState {
   filter?: AdrStatus;
   query: string;
   selectedId?: string;
+  showDetail?: boolean;
 }
 
 /** What the views read from the host: the terminal size, reactive inside nodes. */
 export type ViewHost = Pick<ExtensionUiHost, "size">;
 
 const PLUGIN = "ADR";
-// Tern sizes lg sheets by content, so fix the root's line extent from terminal height; only a list scrolls.
+const ternLayout = createTernLayout("adr");
 const SHEET_MARGIN_LINES = 8;
 const SHEET_MIN_LINES = 16;
 const FILL = { grow: 1, shrink: 1, basis: 0, min: { h: 0 } } as const;
@@ -206,7 +208,7 @@ class Pane {
     }
     const body = h(
       "col",
-      { key: "content", gap: "sm", ...(this.native ? { scroll: this.#request } : {}) },
+      { key: content.key || "content", gap: "sm", ...(this.native ? { scroll: this.#request } : {}) },
       ...content.head,
       bodyNode(content),
     );
@@ -259,13 +261,9 @@ class Sidebar {
     if (this.native) {
       const reveal = { at: "nearest" as const, n: this.#moves };
       return h(
-        "col",
-        { key: "sidebar", max: { w: "32ch" }, shrink: 0, min: { h: 0 } },
-        h(
-          "list",
-          { ...SCROLLER, ...attrs, key, selected: selected ?? null },
-          items.map((item) => h("item", { ...item.attrs, key: item.key, ...(item.key === selected ? { reveal } : {}) })),
-        ),
+        "list",
+        { ...SCROLLER, ...attrs, key, selected: selected ?? null },
+        items.map((item) => h("item", { ...item.attrs, key: item.key, ...(item.key === selected ? { reveal } : {}) })),
       );
     }
     const total = items.length;
@@ -302,11 +300,30 @@ function splitRow(sidebar: UiNode, pane: UiNode): UiNode {
 }
 
 /** A sheet: Tern shows it as a large modal glass sheet; the terminal frames it with the head in its top border. */
-function sheet(role: string, head: string, host: ViewHost, handlers: Pick<Attrs<"overlay">, "onKey" | "onAction">, view: () => UiNode[]) {
+function sheet(
+  role: string,
+  head: string,
+  meta: string,
+  host: ViewHost,
+  native: boolean,
+  handlers: Pick<Attrs<"overlay">, "onKey" | "onAction">,
+  close: () => void,
+  view: () => UiNode[],
+): UiNode {
+  const extent = () => sheetExtent(host.size().rows);
   return h(
     "overlay",
-    { role, size: "lg", anchor: "center", modal: true, head, ...handlers },
-    h("col", { key: "screen", gap: "sm", min: () => sheetExtent(host.size().rows), max: () => sheetExtent(host.size().rows) }, view),
+    {
+      role,
+      size: "lg",
+      anchor: "center",
+      modal: true,
+      head: native ? head : `${head} · ${meta}`,
+      ...(native ? { meta } : {}),
+      ...handlers,
+    },
+    h("col", { key: "screen", gap: "sm", ...(native ? { min: { h: 0 } } : { min: extent, max: extent }) }, view),
+    native ? h("button", { key: "end", icon: "x", title: "Close", aria: "Close", variant: "quiet", onAction: close }) : undefined,
   );
 }
 
@@ -319,6 +336,8 @@ export class AdrConsole {
   readonly #sidebar: Sidebar;
   #filter: AdrStatus | undefined;
   #query: string;
+  #cursor: number;
+  #showDetail: boolean;
   #selectedId: string | undefined;
   #message: ConsoleMessage | undefined;
 
@@ -328,19 +347,25 @@ export class AdrConsole {
     readonly host: ViewHost,
     readonly done: (result: ConsoleResult, state: ConsoleState) => void,
     message?: ConsoleMessage,
+    readonly readOnly = false,
   ) {
     const native = nativeRendering();
     this.#pane = new Pane(native);
     this.#sidebar = new Sidebar(native);
     this.#filter = state.filter && entries.some((entry) => entry.record.status === state.filter) ? state.filter : undefined;
     this.#query = state.query;
+    this.#cursor = state.query.length;
+    this.#showDetail = state.showDetail ?? false;
     this.#selectedId = state.selectedId;
     this.#message = message;
     this.root = sheet(
       "omp.overlay.adr.console",
-      `${PLUGIN} · ${this.#summary()}`,
+      PLUGIN,
+      this.#summary(),
       host,
+      native,
       { onKey: (key) => this.#key(key), onAction: (act) => this.#action(act) },
+      () => this.#finish({ kind: "close" }),
       () => {
         this.#revision();
         return this.#view();
@@ -387,7 +412,12 @@ export class AdrConsole {
   }
 
   #state(): ConsoleState {
-    return { filter: this.#filter, query: this.#query, selectedId: this.#current().entry?.record.id ?? this.#selectedId };
+    return {
+      filter: this.#filter,
+      query: this.#query,
+      selectedId: this.#current().entry?.record.id ?? this.#selectedId,
+      ...(this.#showDetail ? { showDetail: true } : {}),
+    };
   }
 
   #finish(result: ConsoleResult): void {
@@ -421,8 +451,23 @@ export class AdrConsole {
   }
 
   #escape(): void {
-    if (this.#query) this.#query = "";
+    if (this.#pane.native && this.#showDetail) this.#showDetail = false;
+    else if (this.#query) this.#search("", 0);
     else this.#finish({ kind: "close" });
+  }
+
+  #search(query: string, cursor: number): void {
+    this.#cursor = cursor;
+    if (query === this.#query) return;
+    this.#query = query;
+    this.#sidebar.moved();
+    this.#message = undefined;
+  }
+
+  #openDetail(): void {
+    if (!this.#current().entry) return;
+    this.#showDetail = true;
+    this.#changed();
   }
 
   #enter(): void {
@@ -435,9 +480,11 @@ export class AdrConsole {
     if (key.kind === "release") return false;
     const letter = shiftLetter(key);
     const global = GLOBAL_KEYS.find(([candidate]) => candidate === letter);
-    const typed = key.text !== undefined && !letter && (this.#query !== "" || key.text.trim() !== "") ? key.text : undefined;
-    const known = ["escape", "shift+tab", "tab", "up", "down", "home", "end", "pageUp", "pageDown", "enter", "backspace"].includes(key.id);
-    if (!known && !letter && typed === undefined) return false;
+    const native = this.#pane.native;
+    const typed = !native && !letter && (this.#query || key.text?.trim()) ? key.text : undefined;
+    const known = ["escape", "shift+tab", "tab", "up", "down", "home", "end", "pageUp", "pageDown", "enter"].includes(key.id);
+    const editing = !native && (key.id === "backspace" || typed !== undefined);
+    if (!known && !editing && (!letter || this.readOnly)) return false;
     this.#message = undefined;
     if (key.id === "escape") this.#escape();
     else if (key.id === "shift+tab") this.#cycle(-1);
@@ -448,17 +495,19 @@ export class AdrConsole {
     else if (key.id === "end") this.#select(Number.MAX_SAFE_INTEGER);
     else if (key.id === "pageDown") this.#pane.page("page-down");
     else if (key.id === "pageUp") this.#pane.page("page-up");
-    else if (key.id === "enter") this.#enter();
-    else if (key.id === "backspace") this.#query = this.#query.slice(0, -1);
+    else if (key.id === "enter") {
+      if (!this.readOnly) this.#enter();
+      else if (native) this.#openDetail();
+    } else if (key.id === "backspace") this.#search(this.#query.slice(0, -1), Math.max(0, this.#query.length - 1));
     else if (global) this.#finish({ kind: "action", action: global[1] });
     else if (letter) this.#decision(letter);
-    else if (typed !== undefined) this.#query += typed;
+    else if (typed !== undefined) this.#search(this.#query + typed, this.#query.length + typed.length);
     this.#changed();
     return true;
   }
 
-  /** Buttons run the key paths. */
   #action(act: string): void {
+    if (this.readOnly && act !== "close") return;
     const global = GLOBAL_KEYS.find(([, action]) => action === act);
     const decision = DECISION_KEYS.find(([, action]) => action === act);
     if (act !== "close" && act !== "decide" && !global && !decision) return;
@@ -486,7 +535,7 @@ export class AdrConsole {
       return `${short ? name.slice(0, 3) : name} ${this.#count(status)}`;
     };
     const tabsWidth = (short: boolean) => filters.reduce((sum, status) => sum + label(status, short).length + 4, 0);
-    const short = !this.#pane.native && tabsWidth(false) + 18 > geo.width;
+    const short = tabsWidth(false) + 18 > geo.width;
     const search = this.#query ? [span("Search: ", "muted"), span(this.#query, "strong")] : [span("Type to search", "dim")];
     return h(
       "row",
@@ -507,7 +556,45 @@ export class AdrConsole {
     );
   }
 
-  /** The decision: id and title, status and dates, metadata, then the MADR body. */
+  #nativeSearch(): UiNode[] {
+    return [
+      h("input", {
+        key: "search",
+        text: this.#query,
+        cursor: this.#cursor,
+        placeholder: "Search ADRs",
+        aria: "Search ADRs",
+        onEdit: ({ from, to, text, cursor, len }) => {
+          if (len !== this.#query.length) return;
+          this.#search(this.#query.slice(0, from) + text.replace(/\s/g, " ") + this.#query.slice(to), cursor);
+          this.#changed();
+        },
+        onKey: (key) => {
+          if (key.id !== "enter") return false;
+          this.#openDetail();
+          return true;
+        },
+      }),
+      h("menu", {
+        key: "status-filter",
+        text: `${this.#filter ? capitalize(this.#filter) : "All statuses"} (${this.#count(this.#filter)})`,
+        items: this.#filters().map((status) => ({
+          id: status ?? "all",
+          label: `${status ? capitalize(status) : "All statuses"} (${this.#count(status)})`,
+          radio: "status",
+          checked: this.#filter === status,
+        })),
+        onAction: (id) => {
+          const filter = this.#filters().find((status) => (status ?? "all") === id);
+          if (!filter && id !== "all") return;
+          this.#setFilter(filter);
+          this.#message = undefined;
+          this.#changed();
+        },
+      }),
+    ];
+  }
+
   #content(entry: ConsoleEntry | undefined): PaneContent {
     if (!entry) {
       const empty = this.entries.length
@@ -524,7 +611,17 @@ export class AdrConsole {
     ]
       .filter(Boolean)
       .join(" · ");
-    const meta = kv(fields);
+    const native = this.#pane.native;
+    const meta = kv(
+      native
+        ? [
+            ["Status", [span(record.status, STATUS_TONE[record.status])]],
+            ["Date", record.date],
+            ["Stage", record.stage],
+            ...fields.filter(([label]) => label !== "File"),
+          ]
+        : fields,
+    );
     return {
       key: record.id,
       head: [
@@ -532,13 +629,22 @@ export class AdrConsole {
           "col",
           { key: "heading" },
           h("text", { key: "title", spans: [span(`${record.id}  `, "muted"), span(record.title, "strong accent")], wrap: "word" }),
-          h("text", {
-            key: "status",
-            spans: [span(record.status, STATUS_TONE[record.status]), ...(where ? [span(`  ${where}`, "dim")] : [])],
-            wrap: "word",
-          }),
+          !this.#pane.native
+            ? h("text", {
+                key: "status",
+                spans: [span(record.status, STATUS_TONE[record.status]), ...(where ? [span(`  ${where}`, "dim")] : [])],
+                wrap: "word",
+              })
+            : undefined,
         ),
         ...(meta ? [meta] : []),
+        native
+          ? h("text", {
+              key: "path",
+              spans: [span("File  ", "muted"), span(fields.find(([label]) => label === "File")?.[1] ?? record.path, "path")],
+              wrap: "word",
+            })
+          : undefined,
       ],
       ...(body.trim() ? { body: { kind: "md" as const, text: body } } : {}),
     };
@@ -570,13 +676,57 @@ export class AdrConsole {
         empty: this.entries.length ? "No ADRs match" : "No ADRs yet",
         onSelect: (id) => this.#pick(id),
         onActivate: (id) => {
-          if (this.#pick(id)) this.#enter();
+          if (this.#pick(id) && !this.#pane.native && !this.readOnly) this.#enter();
         },
       },
     );
+    const detail = this.#pane.node(this.#content(entry), rows);
+    if (this.#pane.native) {
+      const layout = ternLayout({
+        list: [...this.#nativeSearch(), sidebar],
+        detail,
+        showDetail: this.#showDetail && !!entry,
+        onBack: () => {
+          this.#showDetail = false;
+          this.#sidebar.moved();
+          this.#changed();
+        },
+        actions: this.readOnly
+          ? undefined
+          : h("menu", {
+              key: "admin",
+              text: "ADR tools",
+              items: GLOBAL_KEYS.map(([letter, id, label]) => ({ id, label: capitalize(label), keys: shiftKeys(letter) })),
+            }),
+        detailActions:
+          entry && !this.readOnly
+            ? h("menu", {
+                key: "decision",
+                text: "Decision actions",
+                items: DECISION_KEYS.filter(([, action]) => entry.offered.includes(action)).map(([letter, id]) => ({
+                  id,
+                  label: capitalize(id),
+                  keys: shiftKeys(letter),
+                })),
+              })
+            : undefined,
+      });
+      const notice = messageLine(message);
+      return notice ? [layout, notice] : [layout];
+    }
+    if (this.readOnly)
+      return [
+        this.#head(geo),
+        splitRow(sidebar, detail),
+        hintLine([
+          ["↑↓", "select"],
+          ["PgUp PgDn", "scroll"],
+          ["Esc", "close"],
+        ]),
+      ];
     return [
       this.#head(geo),
-      splitRow(sidebar, this.#pane.node(this.#content(entry), rows)),
+      splitRow(sidebar, detail),
       h(
         "col",
         { key: "footer" },
@@ -608,12 +758,12 @@ export class AdrConsole {
     ];
   }
 
-  /** A list click selects the row; false when the id is not listed. */
   #pick(id: string): boolean {
     const index = this.#visible().findIndex((candidate) => candidate.record.id === id);
     if (index < 0) return false;
     this.#message = undefined;
     this.#select(index);
+    if (this.#pane.native) this.#showDetail = true;
     this.#changed();
     return true;
   }
@@ -633,6 +783,7 @@ export class AdrPreview {
   readonly #sidebar: Sidebar;
   /** Row 0 writes, rows 1..n are files, the last row cancels. */
   #selected: number;
+  #showDetail = false;
   #message: ConsoleMessage | undefined;
 
   constructor(
@@ -648,8 +799,11 @@ export class AdrPreview {
     this.root = sheet(
       "omp.overlay.adr.preview",
       `${PLUGIN} · write preview`,
+      this.#count,
       host,
+      native,
       { onKey: (key) => this.#key(key), onAction: (act) => this.#action(act) },
+      () => this.done(false),
       () => {
         this.#revision();
         return this.#view();
@@ -670,14 +824,18 @@ export class AdrPreview {
   }
 
   #select(index: number): void {
-    const next = Math.max(0, Math.min(this.#cancelRow, index));
+    const next =
+      this.#pane.native && this.files.length
+        ? Math.max(1, Math.min(this.files.length, index))
+        : Math.max(0, Math.min(this.#cancelRow, index));
     if (next === this.#selected) return;
     this.#selected = next;
     this.#sidebar.moved();
   }
 
   #enter(): void {
-    if (this.#selected === 0) this.done(true);
+    if (this.#pane.native) this.#showDetail = !!this.files[this.#selected - 1];
+    else if (this.#selected === 0) this.done(true);
     else if (this.#selected === this.#cancelRow) this.done(false);
     else this.#message = { text: "Press Shift+W to write every file, or Esc to cancel", level: "info" };
   }
@@ -691,8 +849,8 @@ export class AdrPreview {
     else if (write) this.done(true);
     else if (key.id === "up") this.#select(this.#selected - 1);
     else if (key.id === "down") this.#select(this.#selected + 1);
-    else if (key.id === "home") this.#select(0);
-    else if (key.id === "end") this.#select(this.#cancelRow);
+    else if (key.id === "home") this.#select(this.#pane.native ? 1 : 0);
+    else if (key.id === "end") this.#select(this.#pane.native ? this.files.length : this.#cancelRow);
     else if (key.id === "pageDown") this.#pane.page("page-down");
     else if (key.id === "pageUp") this.#pane.page("page-up");
     else if (key.id === "enter") this.#enter();
@@ -705,12 +863,12 @@ export class AdrPreview {
     else if (act === "cancel") this.done(false);
   }
 
-  /** A list click selects the row; false when the id is not a row. */
   #pick(id: string): boolean {
     const index = /^r\d+$/.test(id) ? Number(id.slice(1)) : -1;
-    if (index < 0 || index > this.#cancelRow) return false;
+    if (index < (this.#pane.native ? 1 : 0) || index > (this.#pane.native ? this.files.length : this.#cancelRow)) return false;
     this.#message = undefined;
     this.#select(index);
+    if (this.#pane.native) this.#showDetail = !!this.files[index - 1];
     this.#changed();
     return true;
   }
@@ -753,7 +911,9 @@ export class AdrPreview {
     const footerRows = 1 + (message ? rowsOf(message.text, geo.width) : 0) + 1;
     const rows = Math.max(3, geo.rows - titleRows - footerRows - 2);
     const items: SidebarItem[] = [
-      { key: "r0", attrs: { label: `Write ${this.#count}`, icon: "save", tone: "success" } },
+      ...(!this.#pane.native
+        ? [{ key: "r0", attrs: { label: `Write ${this.#count}`, icon: "save", tone: "success" } as SidebarItem["attrs"] }]
+        : []),
       // The file name first: a long path would truncate it away; the directory follows dim and gives way first.
       ...this.files.map((file, index) => {
         const slash = file.path.lastIndexOf("/");
@@ -767,7 +927,9 @@ export class AdrPreview {
           },
         };
       }),
-      { key: `r${this.#cancelRow}`, attrs: { label: "Cancel", icon: "x", tone: "error" } },
+      ...(!this.#pane.native
+        ? [{ key: `r${this.#cancelRow}`, attrs: { label: "Cancel", icon: "x", tone: "error" } as SidebarItem["attrs"] }]
+        : []),
     ];
     const sidebar = this.#sidebar.node(
       "rows",
@@ -777,15 +939,32 @@ export class AdrPreview {
       {
         onSelect: (id) => this.#pick(id),
         onActivate: (id) => {
-          if (!this.#pick(id)) return;
+          if (!this.#pick(id) || this.#pane.native) return;
           this.#enter();
           this.#changed();
         },
       },
     );
+    const detail = this.#pane.node(this.#content(), rows);
+    if (this.#pane.native) {
+      return [
+        h("text", { key: "title", spans: [span(this.title, "strong")], wrap: "word" }),
+        ternLayout({
+          list: sidebar,
+          detail,
+          showDetail: this.#showDetail,
+          onBack: () => {
+            this.#showDetail = false;
+            this.#sidebar.moved();
+            this.#changed();
+          },
+          actions: [button("write", `Write ${this.#count}`, shiftKeys("W"), "primary"), button("cancel", "Cancel", ["escape"], "quiet")],
+        }),
+      ];
+    }
     return [
       h("text", { key: "title", spans: [span(this.title, "strong")], wrap: "word" }),
-      splitRow(sidebar, this.#pane.node(this.#content(), rows)),
+      splitRow(sidebar, detail),
       h(
         "col",
         { key: "footer" },

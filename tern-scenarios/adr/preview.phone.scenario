@@ -1,0 +1,8 @@
+click ".adr-console-layout-list .sf-item"
+wait 1500
+shot preview-detail
+# expect-layout adr-console-layout-back
+touch tap 1 45 198
+wait 1500
+shot preview-back
+# expect-layout adr-console-layout-list

@@ -9,15 +9,16 @@ import { isMountableAsToolCommand } from "@oh-my-pi/pi-coding-agent/tools/tool-c
 
 import { registerMessageTitles } from "#src/cards.ts";
 import { registerCommands } from "#src/commands.ts";
-import { loadInitialized } from "#src/documents.ts";
+import { loadInitialized, ordered, toRecord } from "#src/documents.ts";
 import { discoverRepo } from "#src/git.ts";
 import { interceptionReason } from "#src/interception.ts";
+import { parseAdrLink } from "#src/links.ts";
 import { PluginStatePublisher } from "#src/plugin-state.ts";
 import { registerService } from "#src/service.ts";
 import { AdrSession, type UiFactory } from "#src/ses.ts";
 import { readUiMenu } from "#src/settings.ts";
 import { adrStatus, renderInjection } from "#src/state.ts";
-import { registerTools } from "#src/tools.ts";
+import { detailText, registerTools } from "#src/tools.ts";
 import { createTuiUi } from "#src/ui.ts";
 import { AdrVisualizer } from "#src/visualize-server.ts";
 
@@ -61,11 +62,38 @@ export default function adr(pi: ExtensionAPI): void {
     });
   };
   const service = registerService(pi, changed);
-  registerTools(pi, changed, service.resolver);
-  registerMessageTitles(pi);
+  let activeContext: ExtensionContext | undefined;
+  let opening = false;
+  async function openDestination(url: string, ctx: ExtensionContext): Promise<void> {
+    const id = parseAdrLink(url);
+    if (!id || !ctx.hasUI || ctx.mode !== "tui" || ctx.agent.kind !== "main" || opening) return;
+    opening = true;
+    const ui = createTuiUi(ctx, pi, "fullscreen");
+    try {
+      const model = await loadInitialized(ctx.cwd);
+      if (!model?.adrs.some((doc) => doc.id === id)) throw new Error(`Unknown ADR ${id}. Run /adr list for ids.`);
+      if (activeContext?.sessionManager.getSessionId() !== ctx.sessionManager.getSessionId()) return;
+      await ui.menu(
+        ordered(model.adrs).map((doc) => ({ record: toRecord(model.repo, doc), detail: detailText(model, doc) })),
+        { selectedId: id, readOnly: true },
+      );
+    } catch (error) {
+      ui.notify(error instanceof Error ? error.message : String(error), "error");
+    } finally {
+      opening = false;
+    }
+  }
+  const openCard = (url: string) => {
+    if (activeContext) void openDestination(url, activeContext);
+  };
+  pi.registerLinkScheme("adr");
+  pi.on("link_activate", (event, ctx) => (event.scheme === "adr" ? openDestination(event.url, ctx) : undefined));
+  registerTools(pi, changed, service.resolver, openCard);
+  registerMessageTitles(pi, openCard);
   const commands = registerCommands(pi, ses, uiFor, changed, visualizer);
 
   async function rebuild(_event: unknown, ctx: ExtensionContext): Promise<void> {
+    activeContext = ctx;
     ses.rebuild(ctx);
     changed(ctx);
     try {

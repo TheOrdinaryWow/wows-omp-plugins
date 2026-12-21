@@ -1,0 +1,4 @@
+run "/adr init"
+wait 350
+shot preview
+# expect-layout adr-console-layout
