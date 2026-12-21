@@ -15,6 +15,7 @@
     "format": "biome format --write .",
     "check-types": "tsc --noEmit",
     "check-catalog": "bun run src/check-catalog.ts",
+    "check:luau": "bash tern/check.sh",
     "banners": "bun run src/render-banners.ts",
     "dev:plugins": "bun run src/dev-marketplace.ts",
     "tern:shot": "bun run src/tern-shot.ts",

@@ -24,6 +24,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       tests: ${{ steps.scope.outputs.tests }}
+      luau: ${{ steps.scope.outputs.luau }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -52,6 +53,19 @@ jobs:
           fi
           echo "tests=$tests" | tee -a "$GITHUB_OUTPUT"
 
+          luau=true
+          if [ -n "$RELEASE_PR_REF" ]; then
+            BASE="$HEAD"
+            HEAD=$(git rev-parse HEAD)
+          fi
+          if git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            luau_paths=$(git diff --name-only --no-renames "$BASE...$HEAD")
+            if ! grep -qE '^tern/|^\.github/workflows/ci\.yml$|^package\.json$' <<< "$luau_paths"; then
+              luau=false
+            fi
+          fi
+          echo "luau=$luau" | tee -a "$GITHUB_OUTPUT"
+
   lint:
     name: Lint and catalog
     runs-on: ubuntu-latest
@@ -65,6 +79,34 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun run check
       - run: bun run check-catalog
+
+  luau:
+    name: Luau format and types
+    needs: scope
+    if: needs.scope.outputs.luau == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - name: Download pinned Luau tools
+        run: |
+          set -eu
+          mkdir -p "$RUNNER_TEMP/luau-tools"
+          cd "$RUNNER_TEMP/luau-tools"
+          curl --fail --silent --show-error --location --retry 3 --output stylua.zip https://github.com/JohnnyMorganz/StyLua/releases/download/v2.3.1/stylua-linux-x86_64.zip
+          curl --fail --silent --show-error --location --retry 3 --output luau-lsp.zip https://github.com/JohnnyMorganz/luau-lsp/releases/download/1.62.0/luau-lsp-linux-x86_64.zip
+          sha256sum --check <<'CHECKSUMS'
+          f0cfea40b3d72223497fa1650061f866e0d19a93a871aae22d3849f1bc9c2722  stylua.zip
+          a59edafc862b39042d32cdcf9d85e462a7a68c1bdbdd64fcb7b8dcb1d3cae88d  luau-lsp.zip
+          CHECKSUMS
+          unzip -q stylua.zip
+          unzip -q luau-lsp.zip
+          echo "$RUNNER_TEMP/luau-tools" >> "$GITHUB_PATH"
+      - run: bun run check:luau
 
   test:
     name: Types and tests (omp ${{ matrix.omp }})
