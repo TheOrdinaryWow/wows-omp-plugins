@@ -1,5 +1,6 @@
 import type { ExtensionContext } from "@oh-my-pi/pi-coding-agent";
 import { type KeyEvent, nativeRendering, signal } from "@oh-my-pi/pi-tui";
+import { installNativeStylesheet } from "@oh-my-pi/pi-tui/native/stylesheets";
 
 import type { AuditState, Finding, RoundRecord, Verdict } from "#src/ledger.ts";
 import { h, kv, span } from "#src/tsp.ts";
@@ -19,8 +20,13 @@ export function parseAuditLink(url: string): RoundTarget | undefined {
 
 const heading = (text: string) => h("text", { spans: [span(text, "strong")], wrap: "word" });
 const text = (value: string) => h("text", { text: value, wrap: "word" });
-const actionButton = (label: string, role: string, run: () => void) =>
-  h("button", { text: label, role: `audit-goal.${role}`, onAction: run });
+const actionButton = (label: string, role: string, run: () => void, keys?: string[]) =>
+  h("button", { text: label, role: `audit-goal.${role}`, size: "md", onAction: run, keys });
+
+installNativeStylesheet(
+  "audit-goal-round",
+  `@media (max-width: 480px) { .sf-button[data-role^="audit-goal."] { min-height: 44px; min-width: 44px; } }`,
+);
 
 export function roundJson(round: object) {
   return h(
@@ -84,10 +90,37 @@ export async function showAuditRound(
   await ctx.ui.custom<void>(
     (_ui, _theme, _keys, done) => {
       const selected = signal(initial);
+      const cursor = signal(Math.max(0, initial ? round.findings.indexOf(initial) : 0));
+      const reveal = signal(0);
+      const back = () => {
+        selected.set(undefined);
+        reveal.update((n) => n + 1);
+      };
+      const open = (index: number) => {
+        const finding = round.findings[index];
+        if (!finding) return false;
+        cursor.set(index);
+        selected.set(finding);
+        return true;
+      };
       const onKey = (key: KeyEvent): boolean => {
+        if (key.kind === "release") return false;
         if (key.id === "escape") {
-          if (selected()) selected.set(undefined);
+          if (selected()) back();
           else done();
+          return true;
+        }
+        if (key.id === "enter") {
+          if (!selected()) return open(cursor());
+          back();
+          return true;
+        }
+        if (!selected() && round.findings.length && (key.id === "up" || key.id === "down")) {
+          const next = Math.max(0, Math.min(round.findings.length - 1, cursor() + (key.id === "up" ? -1 : 1)));
+          if (next !== cursor()) {
+            cursor.set(next);
+            reveal.update((n) => n + 1);
+          }
           return true;
         }
         return false;
@@ -100,8 +133,8 @@ export async function showAuditRound(
           const nav = h(
             "row",
             { gap: "sm", wrap: true },
-            finding ? actionButton("Back to findings", "back", () => selected.set(undefined)) : undefined,
-            actionButton("Close", "close", done),
+            finding ? actionButton("Back to findings", "back", back, ["enter", "escape"]) : undefined,
+            actionButton("Close", "close", done, finding ? undefined : ["escape"]),
           );
           if (finding) {
             return [nav, heading(`${finding.id} · ${finding.summary}`), kv(findingFacts(state, finding))];
@@ -115,7 +148,17 @@ export async function showAuditRound(
               h(
                 "row",
                 { key: `finding-${index}`, gap: "sm", wrap: true },
-                actionButton(item.id, `finding.${index}`, () => selected.set(item)),
+                h("button", {
+                  text: item.id,
+                  role: `audit-goal.finding.${index}`,
+                  size: "md",
+                  variant: index === cursor() ? "primary" : "default",
+                  keys: index === cursor() ? ["enter"] : undefined,
+                  reveal: index === cursor() && reveal() ? { at: "nearest", n: reveal() } : undefined,
+                  onAction: () => {
+                    open(index);
+                  },
+                }),
                 h("badge", { text: item.severity, tone: item.severity === "critical" ? "error" : "warning" }),
                 text(item.summary),
               ),

@@ -1,5 +1,5 @@
 # Uses the same isolated ledger fixture as findings. Opens evidence directly.
-run "/audit-findings 1 1"
-wait 700
+submit "/audit-findings 1 1"
+settle [data-role="audit-goal.back"]
 shot finding-detail
 # expect-layout div.sf-kv

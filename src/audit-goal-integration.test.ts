@@ -6,16 +6,19 @@ import { join } from "node:path";
 
 import { AuthStorage, createAssistantMessageEventStream } from "@oh-my-pi/pi-ai";
 import { getBundledModel } from "@oh-my-pi/pi-catalog/models";
-import type { AgentSession, ExtensionAPI, ExtensionContext } from "@oh-my-pi/pi-coding-agent";
+import type { AgentSession, ExtensionAPI, ExtensionContext, ExtensionCustomFactory } from "@oh-my-pi/pi-coding-agent";
 import { createAgentSession, initTheme, SessionManager } from "@oh-my-pi/pi-coding-agent";
 import { AsyncJobManager } from "@oh-my-pi/pi-coding-agent/async/job-manager";
 import { Settings } from "@oh-my-pi/pi-coding-agent/config/settings";
 import { initializeExtensions } from "@oh-my-pi/pi-coding-agent/modes/runtime-init";
 import { AgentRegistry } from "@oh-my-pi/pi-coding-agent/registry/agent-registry";
+import { isUiNode, setNativeRenderingForTest, type UiNode } from "@oh-my-pi/pi-tui";
+import { createTestTerminal } from "@oh-my-pi/pi-tui/testing/terminal";
 import { z } from "zod";
 
 import auditGoal from "../plugins/audit-goal/src/audit-goal.ts";
 import { type AuditState, createConclusion, type RoundRecord } from "../plugins/audit-goal/src/ledger.ts";
+import { showAuditRound } from "../plugins/audit-goal/src/round-view.ts";
 
 const ENTRY = "wows-omp-audit-goal.state";
 const registrations: string[] = [];
@@ -525,6 +528,60 @@ describe("registered audit_round and goal hooks", () => {
     expect(runtime.messages).toHaveLength(previous + 1);
     expect(runtime.messages.at(-1)?.content).toContain("The checkout survived a second restart.");
     expect(runtime.branch).toEqual(before);
+  });
+
+  test("native findings show the keyboard selection, open its evidence and restore selection on Back", async () => {
+    const report = { ...round(1, 1), critical: 1, findings: [finding(1, "major"), finding(2, "critical")] };
+    const size = { columns: 100, rows: 35 };
+    const context = {
+      mode: "tui",
+      ui: {
+        async custom(factory: ExtensionCustomFactory<void>) {
+          let closed = false;
+          const root = await factory(
+            { size: () => size } as Parameters<typeof factory>[0],
+            {} as Parameters<typeof factory>[1],
+            {} as Parameters<typeof factory>[2],
+            () => {
+              closed = true;
+            },
+          );
+          if (!isUiNode(root)) throw new Error("Missing native findings sheet");
+          const terminal = createTestTerminal(() => ({ layer: root }), size);
+          const nodes = (node: UiNode): UiNode[] => [node, ...node.children().flatMap(nodes)];
+          const control = (role: string) => nodes(root).find((node) => node.props().role === `audit-goal.${role}`);
+          const second = () => control("finding.1");
+          try {
+            terminal.focus(root);
+            expect(control("finding.0")?.props()).toMatchObject({ variant: "primary" });
+            terminal.press("down");
+            expect(second()?.props()).toMatchObject({ variant: "primary", keys: ["enter"] });
+            expect(second()?.reveal()).toMatchObject({ at: "nearest" });
+            terminal.press("enter");
+            terminal.press("enter", { kind: "release" });
+            expect(second()).toBeUndefined();
+            expect(JSON.stringify(nodes(root).map((node) => node.props()))).toContain("checkout.ts:2 restart scenario fails");
+            expect(control("back")?.props()).toMatchObject({ text: "Back to findings" });
+            terminal.press("enter");
+            expect(second()?.props()).toMatchObject({ variant: "primary" });
+            terminal.press("enter");
+            terminal.press("escape");
+            expect(second()?.props()).toMatchObject({ variant: "primary" });
+            expect(closed).toBe(false);
+            terminal.press("escape");
+            expect(closed).toBe(true);
+          } finally {
+            terminal.dispose();
+          }
+        },
+      },
+    } as unknown as ExtensionContext;
+    setNativeRenderingForTest(true);
+    try {
+      await showAuditRound(context, initial({ rounds: [report] }), report, "continue");
+    } finally {
+      setNativeRenderingForTest(false);
+    }
   });
 
   test("a cap-reaching round keeps its recorded verdict after the user removes the limit", async () => {

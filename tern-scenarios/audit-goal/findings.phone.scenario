@@ -1,0 +1,6 @@
+tap [data-role="audit-goal.finding.0"]
+settle [data-role="audit-goal.back"]
+shot touch-finding
+# expect-layout div.sf-kv
+tap [data-role="audit-goal.back"]
+settle [data-role="audit-goal.finding.0"][data-variant="primary"]

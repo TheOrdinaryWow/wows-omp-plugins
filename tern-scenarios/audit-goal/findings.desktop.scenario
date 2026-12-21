@@ -1,0 +1,10 @@
+key Down
+settle [data-role="audit-goal.finding.1"][data-variant="primary"]
+shot keyboard-selection
+# expect-layout button.sf.sf-button.accent
+key Enter
+settle [data-role="audit-goal.back"]
+shot keyboard-finding
+# expect-layout div.sf-kv
+key Enter
+settle [data-role="audit-goal.finding.1"][data-variant="primary"]
