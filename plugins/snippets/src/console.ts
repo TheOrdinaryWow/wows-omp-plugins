@@ -323,7 +323,7 @@ export class SnippetConsole {
     this.#message.set(undefined);
     const typed = key.text;
     const letter = typed && /^[A-Z]$/.test(typed) ? typed : /^shift\+([a-z])$/.exec(key.id)?.[1]?.toUpperCase();
-    const entryAction = ENTRY_KEYS.find(([candidate]) => candidate === letter)?.[1];
+    const entryAction = this.#readOnly ? undefined : ENTRY_KEYS.find(([candidate]) => candidate === letter)?.[1];
     if (key.id === "escape") this.#escape();
     else if (key.id === "shift+tab") this.#cycle(-1);
     else if (key.id === "tab") this.#cycle(1);
@@ -333,7 +333,7 @@ export class SnippetConsole {
     else if (key.id === "end") this.#select(Number.MAX_SAFE_INTEGER);
     else if (key.id === "pageDown" || key.id === "pageUp") this.#scrollBody(key.id === "pageDown" ? 1 : -1);
     else if (key.id === "enter") this.#enter();
-    else if (letter === NEW_KEY) this.#finish({ kind: "new" });
+    else if (!this.#readOnly && letter === NEW_KEY) this.#finish({ kind: "new" });
     else if (entryAction) this.#act(entryAction);
     else {
       // Leading whitespace never starts a search; uppercase letters without an action still search, so `API` finds `api`.
@@ -523,6 +523,7 @@ export class SnippetConsole {
       "col",
       { key: `preview:${snippet.id}` },
       h("text", {
+        ...(this.env.native ? { reveal: "start" as const, role: "snippets.preview-heading" } : {}),
         spans: [span(snippet.key, "strong accent"), ...(snippet.description ? [span(`  ${snippet.description}`, "muted")] : [])],
         wrap: "word",
       }),

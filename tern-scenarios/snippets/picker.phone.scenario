@@ -4,9 +4,11 @@ shot picker-end
 # expect-layout pk-pv-slot
 tap .pk-row[data-v='global:standup']
 settle .pk-row.sel[data-v='global:standup']
+settle [data-role='snippets.preview-heading']
 shot row-selected
 # expect-layout div#pk-global:standup.pk-row
 # expect-layout div.pk-pv-slot
+# expect-layout pk-pv-slot>div.sf.sf-col.gap-none>div.sf.sf-text>span.sf-t-strong.sf-t-accent
 tap button.pk-btn.primary
 settle-gone .pk-row
 settle .sf-editor:not(.empty)

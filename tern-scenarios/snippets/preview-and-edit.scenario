@@ -10,4 +10,12 @@ settle .pk-row.sel[data-v='global:standup']
 shot preview
 # expect-layout div.pk-pv-slot
 # expect-layout div#pk-global:standup.pk-row
+key Shift+s
+key Shift+d
+key Shift+k
+settle-gone .pk-row[data-v='global:standup']
+settle .pk-row.sel[data-v$=':checklist']
+shot uppercase-search
+# expect-layout pk-pv-slot
+key Escape
 key Escape

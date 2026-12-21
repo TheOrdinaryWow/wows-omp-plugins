@@ -11,10 +11,18 @@ import { SnippetStore } from "#src/store.ts";
 
 installNativeStylesheet(
   "snippets-picker",
-  `.sf-picker[data-role="snippets.picker"].pv-below > .pk-sheet > .pk-body > .pk-center > .pk-pv {
+  `
+  .sf-picker[data-role="snippets.picker"].pv-below > .pk-sheet > .pk-body > .pk-center > .pk-pv {
     display: flex;
     overscroll-behavior: contain;
-  }`,
+  }
+  .sf-picker[data-role="snippets.picker"].ph .pk-row.sel:not(.grp) {
+    box-shadow: inset 0 0 0 2px var(--accent);
+  }
+  .sf-picker[data-role="snippets.picker"].ph .pk-row.sel:not(.grp, .cur) {
+    background-color: color-mix(in srgb, var(--accent) 12%, transparent);
+  }
+  `,
 );
 
 export default function snippets(pi: ExtensionAPI): void {

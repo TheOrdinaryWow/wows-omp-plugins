@@ -372,12 +372,12 @@ test("no-UI forms report via displayed messages, include problems, refuse editor
   expect(run.options).toEqual([]);
 });
 
-test("list links preview the exact scope and ignore keyboard and pointer mutation actions", async () => {
+test("list links preview the exact scope without running mutations", async () => {
   const { store } = await fixture();
   const before = structuredClone(store.entries);
   const run = scripted(store, {
     keys: [
-      ["enter", '"SEDPXN"', "escape"],
+      ["enter", '"SEDPXN"', "escape", "escape"],
       ["enter", "escape"],
     ],
   });

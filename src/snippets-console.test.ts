@@ -287,24 +287,39 @@ test("Tern sees a picker sheet: tabs, rows with state, the search field and its 
 
 test.each(["button", "enter"])("native row activation previews the selection before committing via %s", (commit) => {
   const picker = mount({ native: true });
+  const initialPreview = picker.view.node.children()[0]?.key();
   picker.select(ids[2]);
   picker.activate(ids[2]);
   expect(picker.props().selected).toBe(ids[2]);
+  const preview = picker.view.node.children()[0];
+  expect(preview?.key()).not.toBe(initialPreview);
+  expect(preview?.children()[0]?.reveal()).toBe("start");
   expect(picker.results).toEqual([]);
   if (commit === "button") picker.act("insert");
   else picker.term.press("enter");
   expect(picker.results.map(({ result }) => result)).toEqual([{ kind: "action", action: "insert", id: ids[2] }]);
 });
 
-test.each([false, true])("a read-only picker ignores mutation keys and actions (native: %s)", (native) => {
-  const picker = mount({ native, state: { query: "", selectedId: ids[2] }, options: { readOnly: true } });
+test.each([false, true])("a read-only picker searches uppercase text and refuses mutation actions (native: %s)", (native) => {
+  const sdk = snippet("integration", "global", { body: "SDK setup" });
+  const picker = mount({
+    native,
+    list: [...entries, { snippet: sdk, trigger: undefined }],
+    state: { query: "", selectedId: ids[2] },
+    options: { readOnly: true },
+  });
   expect(picker.props().actions?.map(({ id }) => id)).toEqual(["close"]);
+  picker.term.type("SDK");
+  expect(picker.props()).toMatchObject({ selected: sdk.id, order: [sdk.id], query: "SDK" });
   picker.term.press("enter");
-  picker.term.type("SEDPXN");
-  picker.activate(ids[2]);
+  picker.activate(sdk.id);
   for (const act of ["insert", "send", "edit", "toggle", "pin", "delete", "new"]) picker.act(act);
   expect(picker.results).toEqual([]);
-  expect(picker.props()).toMatchObject({ selected: ids[2], query: "" });
+  picker.term.press("escape");
+  picker.term.type("SEDPXN");
+  expect(picker.props()).toMatchObject({ order: [], query: "SEDPXN" });
+  picker.term.press("escape");
+  expect(picker.results).toEqual([]);
   picker.term.press("escape");
   expect(picker.results.map(({ result }) => result)).toEqual([{ kind: "close" }]);
 });
