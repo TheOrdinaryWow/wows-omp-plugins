@@ -645,7 +645,7 @@ export class AdrConsole {
               wrap: "word",
             })
           : undefined,
-      ],
+      ].filter((node): node is UiNode => node !== undefined),
       ...(body.trim() ? { body: { kind: "md" as const, text: body } } : {}),
     };
   }
