@@ -1,3 +1,11 @@
+type "/switch-until"
+wait 500
+key Escape
+wait 200
+run ""
+wait 500
+shot picker
+# expect-layout span.sub
 click ".pk-row[data-v='openai/fixture-review']"
 wait 350
 click ".pk-row[data-v='openai/fixture-review']"
@@ -7,4 +15,4 @@ shot row-selected
 run ""
 wait 500
 shot goal
-# expect-layout div.sf.sf-editor
+# expect-layout div.sf.sf-input.focused

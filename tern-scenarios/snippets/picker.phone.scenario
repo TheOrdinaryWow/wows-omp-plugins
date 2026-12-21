@@ -1,10 +1,13 @@
-window-focus on
+run "/snippets"
+wait 900
+shot picker
+# expect-layout div#pk-global:review.pk-row
 touch tap 1 96 264
-wait 350
+shot selection-transition
 shot row-selected
 # expect-layout div#pk-global:standup.pk-row.tp-press.sel
 # expect-layout div.pk-pv-slot
 touch tap 1 340 778
-wait 350
+shot insert-transition
 shot inserted
-# expect-layout div.sf.sf-editor
+# expect-layout div.sf.sf-editor.capped.focused

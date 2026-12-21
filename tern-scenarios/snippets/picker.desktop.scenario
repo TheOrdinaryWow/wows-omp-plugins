@@ -1,3 +1,10 @@
+type "/snippets"
+wait 300
+key Escape
+run ""
+wait 900
+shot picker
+# expect-layout div#pk-global:review.pk-row
 window-focus on
 click ".pk-row[data-v='global:standup']"
 wait 350

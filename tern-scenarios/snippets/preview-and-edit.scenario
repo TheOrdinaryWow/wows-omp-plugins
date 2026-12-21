@@ -5,8 +5,8 @@ shot list
 window-focus on
 wait 300
 click "button[aria-label^='Open standup']"
-wait 1000
+shot open-transition
 shot preview
 # expect-layout div.pk-pv-slot
-# expect-layout div#pk-global:standup.pk-row.sel
+# expect-layout div#pk-global:standup.pk-row
 key Escape

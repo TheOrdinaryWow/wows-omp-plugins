@@ -1,9 +1,1 @@
-type "/snippets"
-wait 300
-key Escape
-run ""
-wait 900
-window-focus off
-wait 750
-shot picker
-# expect-layout div#pk-global:review.pk-row
+wait 150
