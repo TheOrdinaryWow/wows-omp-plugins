@@ -41,7 +41,7 @@ omp plugin install omp-herdr-dag@wows-omp-plugins
 
 在窗格中，用方向键在节点之间移动，Enter 展开节点，`t` 切换到 Tasks 视图，`o` 查看子代理的对话记录，`?` 查看帮助。
 
-## 使用 Herdr 窗格
+## 用法
 
 ### 窗格什么时候打开
 

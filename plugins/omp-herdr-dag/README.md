@@ -41,7 +41,7 @@ With the default settings, the pane opens by itself when an approved plan starts
 
 In the pane, use the arrow keys to move between nodes, Enter to expand one, `t` to switch to the Tasks view, `o` to read a subagent's transcript, and `?` for help.
 
-## Using the Herdr pane
+## Usage
 
 ### When the pane opens
 
