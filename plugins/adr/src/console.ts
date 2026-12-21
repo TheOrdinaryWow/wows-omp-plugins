@@ -1,5 +1,6 @@
 import type { ExtensionUiHost } from "@oh-my-pi/pi-coding-agent";
 import { type KeyEvent, nativeRendering, type ScrollRequest, signal, type UiNode } from "@oh-my-pi/pi-tui";
+import { installNativeStylesheet } from "@oh-my-pi/pi-tui/native/stylesheets";
 import { renderBlock } from "@oh-my-pi/pi-tui/term/render";
 import { truncate, visibleWidth } from "@oh-my-pi/pi-tui/text/width";
 import { currentTheme } from "@oh-my-pi/pi-tui/theme/runtime";
@@ -61,6 +62,16 @@ const SHEET_MARGIN_LINES = 8;
 const SHEET_MIN_LINES = 16;
 const FILL = { grow: 1, shrink: 1, basis: 0, min: { h: 0 } } as const;
 const SCROLLER = { ...FILL, max: { lines: 10_000 } } as const;
+
+installNativeStylesheet(
+  "adr-sheet-close",
+  `
+.sf-overlay.ph:is([data-role="omp.overlay.adr.console"], [data-role="omp.overlay.adr.preview"]) .sf-ov-end .sf-button {
+  min-width: var(--tp-ctl, 44px);
+  min-height: var(--tp-ctl, 44px);
+}
+`,
+);
 
 function sheetExtent(rows: number) {
   const h = `${Math.max(SHEET_MIN_LINES, rows - SHEET_MARGIN_LINES)}lines` as const;
