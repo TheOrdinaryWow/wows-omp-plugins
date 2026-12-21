@@ -18,6 +18,8 @@ Every snapshot uses the same envelope:
 
 Take the session id from RPC `get_state` (`sessionId`). In-memory sessions (`--no-session`) publish too. `state: null` means the plugin has nothing active in that session.
 
+When `TERN_PANE` is set to a nonempty value, the version 1 envelope also includes `"tern": { "pane": "<TERN_PANE>" }`. The pane ID is local to its Tern host. Readers must accept snapshots without this field.
+
 The files are output only; the plugins never read them back.
 
 | Plugin | File | Payload |

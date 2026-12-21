@@ -60,6 +60,7 @@ export class PluginStatePublisher {
       for (const [file, { sessionId, state }] of batch) {
         const seq = (this.#seq.get(file) ?? 0) + 1;
         this.#seq.set(file, seq);
+        const pane = process.env.TERN_PANE;
         const envelope = {
           schema: PLUGIN_STATE_SCHEMA,
           version: 1,
@@ -68,6 +69,7 @@ export class PluginStatePublisher {
           seq,
           updatedAt: new Date().toISOString(),
           state,
+          ...(pane ? { tern: { pane } } : {}),
         };
         const temp = `${file}.${process.pid}.${randomUUID()}.tmp`;
         try {
