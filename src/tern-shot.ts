@@ -17,9 +17,12 @@ A comment '# expect-layout PATH' after a shot requires a visible element
 whose layout path contains PATH.
 
 Optional <name>.fixtures/ overlays the scratch root (e.g. cwd/ or omp-agent/).
+If cwd/.tern-shot-seed exists in that overlay, it runs with bash and the
+isolated environment after installing plugins and before starting OMP.
 Optional <name>.json accepts plugins (additional catalog names), readyText
 (startup surface text, default: No default model selected), and persistSession
-(true to keep session data inside the scratch root during a run).
+(true to keep session data inside the scratch root during a run), or session
+(an existing session file relative to the scratch cwd, implies persistence).
 Scenarios that need model replies are out of scope. --keep uses a unique scratch
 path and retains those files for inspection after all processes have exited.
 Ordinary runs give displayed paths a stable prefix per checkout and plugin.`;
@@ -48,13 +51,19 @@ async function readScenario(directory: string, name: string) {
     typeof config !== "object" ||
     ("plugins" in config && (!Array.isArray(config.plugins) || !config.plugins.every((value: unknown) => typeof value === "string"))) ||
     ("persistSession" in config && typeof config.persistSession !== "boolean") ||
+    ("session" in config &&
+      (typeof config.session !== "string" ||
+        !config.session.trim() ||
+        config.session.startsWith("/") ||
+        config.session.split("/").includes(".."))) ||
     ("readyText" in config && (typeof config.readyText !== "string" || !config.readyText.trim() || /[\r\n]/.test(config.readyText)))
   ) {
     throw new Error(`Invalid scenario metadata in ${relative(REPO_ROOT, metadataFile)}`);
   }
   const plugins: string[] = "plugins" in config && Array.isArray(config.plugins) ? config.plugins : [];
   const readyText = "readyText" in config && typeof config.readyText === "string" ? config.readyText : "No default model selected";
-  return { name, text, phone, plugins, readyText, persistSession: "persistSession" in config && config.persistSession === true };
+  const session = "session" in config && typeof config.session === "string" ? config.session : undefined;
+  return { name, text, phone, plugins, readyText, session, persistSession: "persistSession" in config && config.persistSession === true };
 }
 
 async function makeScratch(plugin: string, keep: boolean): Promise<string> {
@@ -203,7 +212,9 @@ async function main(): Promise<void> {
           const context = await prepareRun(root, tern, omp, abort.signal);
           await seedFixtures(directory, scenario.name, root);
           const plugins = await installPlugins(omp, catalog, [...new Set([plugin, ...scenario.plugins])], context);
-          await writeLauncher(omp, context, scenario.persistSession);
+          const seed = join(context.cwd, ".tern-shot-seed");
+          if (await Bun.file(seed).exists()) await run(["/bin/bash", seed], context, join(output, `seed-${theme}.log`));
+          await writeLauncher(omp, context, scenario.persistSession, scenario.session);
           const script = `reduce-motion on\nready\nrun "./.tern-shot-omp"\nplugins expect ${JSON.stringify(scenario.readyText)}\n${viewport.setup}${scenario.text}\n${device === "phone" ? scenario.phone : ""}`;
           const scriptFile = join(root, `${scenario.name}.txt`);
           const staging = join(root, "shots");

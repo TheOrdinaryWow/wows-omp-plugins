@@ -115,17 +115,19 @@ export async function installPlugins(omp: string, catalog: Catalog, names: strin
   return entries;
 }
 
-export async function writeLauncher(omp: string, context: RunContext, persistSession: boolean): Promise<void> {
+export async function writeLauncher(omp: string, context: RunContext, persistSession: boolean, session?: string): Promise<void> {
   const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
   const assignments = Object.entries(context.env).map(([key, value]) => `${key}=${quote(value)}`);
   const launcher = join(context.cwd, ".tern-shot-omp");
+  const args = session ? ["--session", join(context.cwd, session)] : persistSession ? [] : ["--no-session"];
+  const command = [omp, ...args].map(quote).join(" ");
   await Bun.write(
     launcher,
     [
       "#!/bin/sh",
       "set -eu",
       `cd ${quote(context.cwd)}`,
-      `exec /usr/bin/env -i ${assignments.join(" ")} \\\n  TERM="\${TERM:-xterm-256color}" TERM_PROGRAM="\${TERM_PROGRAM:-}" TERM_PROGRAM_VERSION="\${TERM_PROGRAM_VERSION:-}" \\\n  COLORTERM="\${COLORTERM:-truecolor}" ${quote(omp)}${persistSession ? "" : " --no-session"}`,
+      `exec /usr/bin/env -i ${assignments.join(" ")} \\\n  TERM="\${TERM:-xterm-256color}" TERM_PROGRAM="\${TERM_PROGRAM:-}" TERM_PROGRAM_VERSION="\${TERM_PROGRAM_VERSION:-}" \\\n  COLORTERM="\${COLORTERM:-truecolor}" ${command}`,
       "",
     ].join("\n"),
   );
