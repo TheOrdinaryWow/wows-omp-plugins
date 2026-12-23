@@ -250,7 +250,10 @@ async function scenario(name: string, root: string): Promise<void> {
       assert.equal(h.session.getGoalModeState()?.goal, undefined);
       assert.equal(await Bun.file(join(cwd, "ulw-loop", "state.json")).exists(), false);
       await command(h, "Compare static source versions", "ulw-research");
-      assert(h.requests.at(-1)?.includes("ephemeral no-session snapshot (not durable)"));
+      const request = h.requests.at(-1);
+      assert.equal(request, "Compare static source versions");
+      const prepared = await h.runner.emitBeforeAgentStart(request, undefined, []);
+      assert(JSON.stringify(prepared?.messages).includes("ephemeral no-session snapshot (not durable)"));
       return;
     }
     if (name === "precise mode blocks starting a loop") {

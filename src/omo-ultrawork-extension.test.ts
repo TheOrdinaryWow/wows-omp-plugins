@@ -277,16 +277,18 @@ async function scenario(name: string, root: string): Promise<void> {
       const input = "use ulw research to compare storage modes";
       idle = false;
       const images = [{ type: "image", data: "fixture", mimeType: "image/png" }];
-      const binding = (await hook("input", { source: "rpc", text: input, images })) as { text: string; images: unknown };
-      assert(binding.text.includes("<omo-ulw-research-mode>"));
-      assert(/<omo-ulw-research-companions>[^<]*help:\/\/eval\/browser/.test(binding.text));
-      assert.equal(binding.images, images);
+      assert.equal(await hook("input", { source: "rpc", text: input, images }), undefined, "the request and its images stay as sent");
+      const binding = await delivered(input);
+      assert.equal(binding?.display, false);
+      assert(binding.content.includes("<omo-ulw-research-mode>"));
+      assert(/<omo-ulw-research-companions>[^<]*help:\/\/eval\/browser/.test(binding.content));
+      assert.equal(await delivered("an unrelated prompt"), undefined);
       await command("ulw-research", input);
-      assert(requests.at(-1));
-      assert(
-        binding.text.startsWith(requests.at(-1) as string),
-        "command and binding input must use the same procedure/assets payload builder",
-      );
+      assert.equal(requests.at(-1), input);
+      const commanded = await delivered(input);
+      assert(commanded);
+      assert(commanded.content.includes("<omo-ulw-research-mode>"));
+      assert(binding.content.endsWith(commanded.content), "command and binding input must use the same procedure/assets payload builder");
       assert.equal(messages.length, 0, "binding a queued research input must not steer running work");
       assert.equal(await hook("input", { source: "extension", text: input }), undefined);
       assert.equal(await hook("input", { source: "user", text: "/ulw-plan" }), undefined);

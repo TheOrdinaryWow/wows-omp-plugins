@@ -242,6 +242,13 @@ export default function ultrawork(pi: ExtensionAPI): void {
     });
   };
 
+  const attachInstructions = (ctx: ExtensionContext, text: string, content: string): void => {
+    const sessionId = ctx.sessionManager.getSessionId();
+    const queued = !ctx.isIdle();
+    const earlier = queued ? (pendingInstructions.get(sessionId) ?? []) : [];
+    pendingInstructions.set(sessionId, [...earlier, { text: text.trim(), content, queued, delivered: false }]);
+  };
+
   const stateFor = (sessionId: string): ArmingState => {
     const existing = states.get(sessionId);
     if (existing) return existing;
@@ -359,13 +366,13 @@ export default function ultrawork(pi: ExtensionAPI): void {
     }
     const pointerContent = renderPointers(pointers, event.text);
     if (pointerContent) content += `${content ? "\n" : ""}${pointerContent}`;
-    let text = event.text;
     if (pointers.some((pointer) => pointer.target === "ulw-research" && pointer.intent === "binding")) {
       try {
-        text =
+        const procedure =
           event.text.includes("<omo-ulw-research-mode>") || event.text.includes("<ulw-research-request>")
-            ? `${event.text}\n\n${RESEARCH_COMPANIONS}\n\n${await loop.researchContext(ctx)}`
+            ? `${RESEARCH_COMPANIONS}\n\n${await loop.researchContext(ctx)}`
             : await researchPayload(event.text, ctx);
+        content += `${content ? "\n" : ""}${procedure}`;
       } catch (error) {
         commandNotice(ctx, `Research procedure could not be loaded (${errorMessage(error)}); request was not activated.`, "error");
         return undefined;
@@ -378,13 +385,8 @@ export default function ultrawork(pi: ExtensionAPI): void {
       persist(ctx, state);
       status(ctx, state);
     }
-    if (content) {
-      const sessionId = ctx.sessionManager.getSessionId();
-      const queued = !ctx.isIdle();
-      const earlier = queued ? (pendingInstructions.get(sessionId) ?? []) : [];
-      pendingInstructions.set(sessionId, [...earlier, { text: text.trim(), content, queued, delivered: false }]);
-    }
-    return text !== event.text ? { text, images: event.images } : undefined;
+    if (content) attachInstructions(ctx, event.text, content);
+    return undefined;
   });
 
   // The host can prepare one prompt several times and discard the earlier results, so delivered entries stay repeatable.
@@ -511,7 +513,8 @@ export default function ultrawork(pi: ExtensionAPI): void {
         return;
       }
       try {
-        pi.sendUserMessage(await researchPayload(request, ctx));
+        attachInstructions(ctx, request, await researchPayload(request, ctx));
+        pi.sendUserMessage(request);
       } catch (error) {
         commandNotice(ctx, `Research procedure could not be loaded (${errorMessage(error)}).`, "error");
       }
