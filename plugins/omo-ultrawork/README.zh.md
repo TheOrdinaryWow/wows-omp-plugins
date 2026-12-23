@@ -41,7 +41,7 @@ ulw fix the flaky upload test and make CI green
 
 想让之后每条消息都用 ultrawork，运行 `/ulw` 或 `/ultrawork`，再运行一次就关闭。`/ultrawork <request>` 会打开这个模式并立即发送请求。恢复或切换会话时，模式会被记住。
 
-ultrawork 的说明会随你的消息一起送出，排队的消息和其中的图片也一样，所以不会打断已经在进行的工作。
+ultrawork 的说明会随你的消息一起交给代理，但不会显示在消息里。排队的消息也一样，所以不会打断已经在进行的工作。
 
 OmO 的原始介绍：[Ultrawork Mode](https://github.com/code-yeongyu/oh-my-openagent/blob/fe427efeed97e95f009dc6ca7fb17a3ac857f79f/docs/guide/overview.md#ultrawork-mode-for-the-lazy)。
 

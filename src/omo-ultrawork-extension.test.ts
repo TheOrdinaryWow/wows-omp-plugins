@@ -48,6 +48,7 @@ async function scenario(name: string, root: string): Promise<void> {
   const requests: string[] = [];
   const warnings: string[] = [];
   let idle = true;
+  let queuedMessages = 0;
   let preciseStatus: "inactive" | "active" = "inactive";
   let refusal: string | undefined;
   const modeRequests: Parameters<SessionModes["set"]>[0][] = [];
@@ -74,6 +75,7 @@ async function scenario(name: string, root: string): Promise<void> {
       return manager;
     },
     isIdle: () => idle,
+    hasPendingMessages: () => queuedMessages > 0,
     sessionModes: name === "precise-unavailable" ? undefined : sessionModes,
     ui: { notify: (text: string) => notices.push(text), setStatus() {} },
   } as unknown as ExtensionCommandContext;
@@ -118,6 +120,12 @@ async function scenario(name: string, root: string): Promise<void> {
     const handler = commands.get(name);
     assert(handler);
     await handler(args, ctx);
+  };
+  const delivered = async (prompt: string) =>
+    ((await hook("before_agent_start", { reason: "prompt", prompt })) as { message: Message } | undefined)?.message;
+  const send = async (text: string) => {
+    const result = (await hook("input", { source: "user", text })) as { text: string } | undefined;
+    return { result, message: await delivered(result?.text ?? text) };
   };
   const stateFile = () => join(root, "run", "wows-omp-plugins", "plugin-state", manager.getSessionId(), "omo-ultrawork.json");
   const snapshot = async () => {
@@ -218,12 +226,10 @@ async function scenario(name: string, root: string): Promise<void> {
 
       await command("ulw");
       preciseStatus = "inactive";
-      const transformed = (await hook("input", { source: "user", text: "ulw finish the parser" })) as { text: string };
-      assert(transformed.text.includes("<ultrawork-mode>"));
+      assert((await send("ulw finish the parser")).message?.content.includes("<ultrawork-mode>"));
       assert.deepEqual(modeRequests, [enter, enter], "a keyword can enable precise mode too");
       preciseStatus = "inactive";
-      const reminded = (await hook("input", { source: "user", text: "ulw verify the parser" })) as { text: string };
-      assert(reminded.text.includes("<omo-ultrawork-reminder>"));
+      assert((await send("ulw verify the parser")).message?.content.includes("<omo-ultrawork-reminder>"));
       assert.deepEqual(modeRequests, [enter, enter], "a keyword in an armed session leaves a manual /precise exit alone");
 
       AgentRegistry.resetGlobalForTests();
@@ -243,8 +249,7 @@ async function scenario(name: string, root: string): Promise<void> {
       await command("ulw");
 
       for (const task of ["fix the parser", "check the fix"]) {
-        const transformed = (await hook("input", { source: "user", text: `ulw ${task}` })) as { text: string };
-        assert(transformed.text.includes("<ultrawork-mode>") || transformed.text.includes("<omo-ultrawork-reminder>"));
+        assert.match((await send(`ulw ${task}`)).message?.content ?? "", /<ultrawork-mode>|<omo-ultrawork-reminder>/);
       }
       assert.equal(notices.filter((text) => text.includes("Exit plan mode first.")).length, 1);
       assert.deepEqual((await snapshot()).state, payload(false, true));
@@ -261,14 +266,14 @@ async function scenario(name: string, root: string): Promise<void> {
       return;
     }
     if (name === "pointers") {
-      const plan = (await hook("input", { source: "user", text: "ulw plan the upload change" })) as { text: string };
-      assert(plan.text.includes("<omo-prometheus-pointer>"));
-      const loop = (await hook("input", { source: "user", text: "what is ulw loop?" })) as { text: string };
-      assert(loop.text.includes("<omo-ulw-loop-pointer>"));
+      const plan = await send("ulw plan the upload change");
+      assert.equal(plan.result, undefined, "instructions must stay out of the user's message");
+      assert(plan.message?.content.includes("<omo-prometheus-pointer>"));
+      assert((await send("what is ulw loop?")).message?.content.includes("<omo-ulw-loop-pointer>"));
       assert.equal(await Bun.file(join(manager.getSessionDir(), "ulw-loop", manager.getSessionId(), "state.json")).exists(), false);
-      const discussion = (await hook("input", { source: "user", text: "what is ulw research?" })) as { text: string };
-      assert(discussion.text.includes("<omo-ulw-research-pointer>"));
-      assert(!discussion.text.includes("<omo-ulw-research-mode>"));
+      const discussion = await send("what is ulw research?");
+      assert(discussion.message?.content.includes("<omo-ulw-research-pointer>"));
+      assert(!discussion.message?.content.includes("<omo-ulw-research-mode>"));
       const input = "use ulw research to compare storage modes";
       idle = false;
       const images = [{ type: "image", data: "fixture", mimeType: "image/png" }];
@@ -289,18 +294,39 @@ async function scenario(name: string, root: string): Promise<void> {
     }
     if (name === "busy-input") {
       idle = false;
-      const images = [{ type: "image", data: "fixture", mimeType: "image/png" }];
-      const first = (await hook("input", { source: "user", text: "ulw fix the parser", images })) as { text: string; images: unknown };
-      assert(first.text.startsWith("ulw fix the parser\n\n<ultrawork-mode>"));
-      assert.equal(first.images, images);
-      const second = (await hook("input", { source: "user", text: "ulw add the regression" })) as { text: string };
-      assert(second.text.startsWith("ulw add the regression\n\n<omo-ultrawork-reminder>"));
+      const queue = async (text: string) => {
+        queuedMessages++;
+        assert.equal(await hook("input", { source: "user", text }), undefined, "queued input must keep the user's own text");
+      };
+      const dequeue = async (prompt: string, count = 1) => {
+        queuedMessages -= count;
+        return await delivered(prompt);
+      };
+      await queue("ulw fix the parser");
+      await queue("unrelated correction");
+      assert.equal(await dequeue("unrelated correction"), undefined, "another queued message must not take the instructions");
+      const first = await dequeue("ulw fix the parser");
+      assert(first);
+      assert.equal(first.display, false);
+      assert(first.content.startsWith("<ultrawork-mode>"));
+      assert.deepEqual(await delivered("ulw fix the parser"), first, "a repeated preparation must return the same instructions");
+      assert.equal(await delivered("an extension prompt"), undefined);
+
+      await queue("ulw add the regression");
+      await queue("ulw run the suite");
+      const batch = await dequeue("ulw add the regression\n\nulw run the suite", 2);
+      assert.equal(batch?.content.match(/<omo-ultrawork-reminder>/g)?.length, 1, "a batch needs one reminder");
+
+      await queue("ulw check #expanded");
+      assert((await dequeue("ulw check the expanded snippet"))?.content.startsWith("<omo-ultrawork-reminder>"));
+
       await hook("session_compact");
-      const compacted = (await hook("input", { source: "user", text: "ulw continue" })) as { text: string };
-      assert(compacted.text.startsWith("ulw continue\n\n<ultrawork-mode>"));
+      await queue("ulw continue");
+      assert((await dequeue("ulw continue"))?.content.startsWith("<ultrawork-mode>"));
       idle = true;
-      const last = (await hook("input", { source: "user", text: "ulw finish" })) as { text: string };
-      assert(last.text.startsWith("ulw finish\n\n<omo-ultrawork-reminder>"));
+      const last = await send("ulw finish");
+      assert.equal(last.result, undefined);
+      assert(last.message?.content.startsWith("<omo-ultrawork-reminder>"));
       assert.equal(messages.length, 0, "queued input must not send an aside into currently running work");
       assert.deepEqual((await snapshot()).state, payload(false, true));
       return;
@@ -349,8 +375,7 @@ async function scenario(name: string, root: string): Promise<void> {
     const enabled = await snapshot();
     assert.deepEqual(enabled.state, payload(true, false));
     assert(enabled.seq > initial.seq);
-    const transformed = (await hook("input", { source: "user", text: "continue the work" })) as { text: string };
-    assert(transformed.text.includes("<ultrawork-mode>"));
+    assert((await send("continue the work")).message?.content.includes("<ultrawork-mode>"));
     assert.deepEqual((await snapshot()).state, payload(true, true));
     await hook("input", { source: "user", text: "orchestrate this" });
     assert(feedback().some((text) => text.startsWith("Ultrawork skipped for this message:")));

@@ -22,7 +22,7 @@ When persistent mode is turned on, the directive arrives:
 
 Turning the mode off queues a hidden exit notice. Each message in persistent mode gets the short reminder, or the full directive after compaction. `/ultrawork <request>` submits the request only when the mode was off.
 
-Ordinary-input instructions and pointers are returned through the host's input transform, preserving images and associating queued research with its own request. They are not sent as a steering aside to work already running. Explicit toggle commands keep their existing immediate/next-message behavior. Turning `/ulw` off does not pause or stop an explicitly active loop.
+Ordinary-input instructions and pointers go out as a hidden message right after the message they belong to, so your own text, including queued input and its images, stays as you typed it. They are not sent as a steering aside to work already running. Only a binding research request changes its own message, which carries the research procedure. Explicit toggle commands keep their existing immediate/next-message behavior. Turning `/ulw` off does not pause or stop an explicitly active loop.
 
 The `precise` setting defaults to `false`. Set it to `true` to enter OMP precise mode when `/ulw` (or `/ultrawork`) turns on ultrawork or a keyword arms it in the main session. If the host refuses or mode control is unavailable, ultrawork continues and shows one warning per reason per session. Precise mode stays on when ultrawork turns off. Run `/precise` to exit it.
 

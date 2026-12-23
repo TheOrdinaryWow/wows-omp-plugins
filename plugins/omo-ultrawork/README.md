@@ -41,7 +41,7 @@ The word does not count inside code, quotes or block quotes, in URLs, in a negat
 
 To keep ultrawork on for every message, run `/ulw` or `/ultrawork`; run it again to turn it off. `/ultrawork <request>` turns it on and sends the request right away. The mode is remembered when you resume or switch sessions.
 
-The ultrawork instructions travel with your message, including queued messages and their images, so they never interrupt work already in progress.
+The ultrawork instructions go to the agent alongside your message without appearing in it. Queued messages work the same way, so the instructions never interrupt work already in progress.
 
 OmO's original description: [Ultrawork Mode](https://github.com/code-yeongyu/oh-my-openagent/blob/fe427efeed97e95f009dc6ca7fb17a3ac857f79f/docs/guide/overview.md#ultrawork-mode-for-the-lazy).
 

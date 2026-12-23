@@ -44,6 +44,13 @@ interface ArmingState {
   reminderSent: boolean;
 }
 
+interface PendingInstructions {
+  text: string;
+  content: string;
+  queued: boolean;
+  delivered: boolean;
+}
+
 interface UltraworkSettings {
   keywordTrigger: boolean;
   keywords: string[];
@@ -129,6 +136,7 @@ function loopSnapshot(state: LoopState | undefined, unreadable: boolean): LoopSn
 
 export default function ultrawork(pi: ExtensionAPI): void {
   const states = new Map<string, ArmingState>();
+  const pendingInstructions = new Map<string, PendingInstructions[]>();
   const loopSnapshots = new Map<string, LoopSnapshot>();
   const settings = new Map<string, Promise<UltraworkSettings>>();
   const warnedSessions = new Set<string>();
@@ -299,6 +307,7 @@ export default function ultrawork(pi: ExtensionAPI): void {
 
   pi.on("session_shutdown", async (_event, ctx) => {
     states.delete(ctx.sessionManager.getSessionId());
+    pendingInstructions.delete(ctx.sessionManager.getSessionId());
     loopSnapshots.delete(ctx.sessionManager.getSessionId());
     settings.delete(ctx.sessionManager.getSessionId());
     if (mainSession(ctx)) status(ctx, undefined);
@@ -369,8 +378,31 @@ export default function ultrawork(pi: ExtensionAPI): void {
       persist(ctx, state);
       status(ctx, state);
     }
-    // Transform this input, including queued input, rather than steering the turn already running.
-    return content || text !== event.text ? { text: content ? `${text}\n\n${content}` : text, images: event.images } : undefined;
+    if (content) {
+      const sessionId = ctx.sessionManager.getSessionId();
+      const queued = !ctx.isIdle();
+      const earlier = queued ? (pendingInstructions.get(sessionId) ?? []) : [];
+      pendingInstructions.set(sessionId, [...earlier, { text: text.trim(), content, queued, delivered: false }]);
+    }
+    return text !== event.text ? { text, images: event.images } : undefined;
+  });
+
+  // The host can prepare one prompt several times and discard the earlier results, so delivered entries stay repeatable.
+  // Later input handlers can rewrite queued text; an unmatched entry goes out once nothing else is queued.
+  pi.on("before_agent_start", (event, ctx) => {
+    const sessionId = ctx.sessionManager.getSessionId();
+    const pending = pendingInstructions.get(sessionId);
+    if (!pending) return undefined;
+    const due = pending.filter(
+      (entry) => (entry.text && event.prompt.includes(entry.text)) || (!entry.delivered && (!entry.queued || !ctx.hasPendingMessages())),
+    );
+    const remaining = pending.filter((entry) => due.includes(entry) || !entry.delivered);
+    for (const entry of due) entry.delivered = true;
+    if (remaining.length) pendingInstructions.set(sessionId, remaining);
+    else pendingInstructions.delete(sessionId);
+    if (!due.length) return undefined;
+    const content = [...new Set(due.map((entry) => entry.content))].join("\n");
+    return { message: { customType: DIRECTIVE_MESSAGE, content, display: false, attribution: "user" } };
   });
 
   pi.on("tool_result", (event, ctx) => {
