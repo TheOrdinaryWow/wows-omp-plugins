@@ -119,7 +119,7 @@
       "name": "omo-ultrawork",
       "source": "./omo-ultrawork",
       "description": "Port of oh-my-openagent ultrawork mode, mass-ulw, hyperplan, and ulw-research for OMP",
-      "version": "0.10.0",
+      "version": "0.10.1",
       "author": {
         "name": "TheOrdinaryWow"
       },
